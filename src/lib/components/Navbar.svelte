@@ -1,0 +1,74 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import ThemeSwitcher from './ThemeSwitcher.svelte';
+	import MobileDrawer from './MobileDrawer.svelte';
+
+	const links = [
+		{ href: '/', label: 'Home' },
+		{ href: '/about', label: 'About' },
+		{ href: '/blog', label: 'Blog' },
+		{ href: '/contact', label: 'Contact' }
+	];
+
+	let drawerOpen = $state(false);
+
+	function isActive(href: string): boolean {
+		if (href === '/') return page.url.pathname === '/';
+		return page.url.pathname.startsWith(href);
+	}
+</script>
+
+<nav
+	class="fixed top-0 right-0 left-0 z-50 border-b"
+	style="background-color: var(--color-bg); border-color: var(--color-border);"
+>
+	<div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+		<a href="/" class="text-xl font-bold" style="color: var(--color-primary);">
+			desiApp
+		</a>
+
+		<div class="hidden items-center gap-1 md:flex">
+			{#each links as link}
+				<a
+					href={link.href}
+					class="relative px-3 py-2 text-sm font-medium transition-colors duration-200"
+					style="color: {isActive(link.href) ? 'var(--color-primary)' : 'var(--color-text-secondary)'};"
+					onmouseenter={(e) => {
+						const target = e.currentTarget as HTMLElement;
+						if (!isActive(link.href)) target.style.color = 'var(--color-text)';
+					}}
+					onmouseleave={(e) => {
+						const target = e.currentTarget as HTMLElement;
+						if (!isActive(link.href)) target.style.color = 'var(--color-text-secondary)';
+					}}
+				>
+					{link.label}
+					{#if isActive(link.href)}
+						<span
+							class="absolute right-3 bottom-0 left-3 h-0.5"
+							style="background-color: var(--color-primary);"
+						></span>
+					{/if}
+				</a>
+			{/each}
+			<div class="ml-2">
+				<ThemeSwitcher />
+			</div>
+		</div>
+
+		<button
+			class="inline-flex h-9 w-9 items-center justify-center rounded-lg md:hidden"
+			style="color: var(--color-text-secondary);"
+			aria-label="Open menu"
+			onclick={() => (drawerOpen = true)}
+		>
+			<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+				<line x1="3" y1="6" x2="21" y2="6" />
+				<line x1="3" y1="12" x2="21" y2="12" />
+				<line x1="3" y1="18" x2="21" y2="18" />
+			</svg>
+		</button>
+	</div>
+</nav>
+
+<MobileDrawer bind:open={drawerOpen} {links} />

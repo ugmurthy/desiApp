@@ -1,0 +1,35 @@
+## Codebase Patterns
+- Use `pnpm` as package manager (never npm)
+- Typecheck with `pnpm check`
+- TailwindCSS v4 with `@tailwindcss/vite` plugin (not PostCSS)
+- Theme via `.dark` class on `<html>`, CSS variables in `src/app.css`
+- Svelte 5 runes: `$state`, `$props()`, `$derived`, `$effect`
+- Components in `src/lib/components/`, barrel export from `index.ts`
+- Inline script in `app.html` prevents flash-of-wrong-theme
+
+---
+
+## 2026-02-06 - US-001
+Thread: https://ampcode.com/threads/T-019c317d-18bd-75f0-8fa5-5ed2274b1d8d
+- Scaffolded SvelteKit + Svelte 5 + TailwindCSS v4 project
+- Configured `@tailwindcss/typography`, CSS variables for theme tokens
+- Created directory structure: `src/lib/components/`, `src/lib/components/common/`, `static/blog/`
+- Files changed: package.json, vite.config.ts, svelte.config.js, tsconfig.json, src/app.css, src/app.html, src/routes/+layout.svelte, src/routes/+page.svelte
+- **Learnings for future iterations:**
+  - TailwindCSS v4 uses `@tailwindcss/vite` plugin, not PostCSS config
+  - Typography plugin loaded via `@plugin '@tailwindcss/typography'` in CSS
+  - Dark mode variant registered with `@custom-variant dark (&:where(.dark, .dark *))`
+---
+
+## 2026-02-06 - US-002
+Thread: https://ampcode.com/threads/T-019c317d-18bd-75f0-8fa5-5ed2274b1d8d
+- Created ThemeSwitcher component with sun/moon SVG icons
+- localStorage persistence + system preference detection on first visit
+- Inline script in app.html to prevent FOUC (flash of unstyled content)
+- 300ms transition on all color/bg/border/shadow properties
+- Files changed: src/lib/components/ThemeSwitcher.svelte, src/lib/components/index.ts, src/app.html, src/app.css, src/routes/+page.svelte
+- **Learnings for future iterations:**
+  - Use `$effect` for side effects like applying theme class
+  - SVG icons inline (no external icon lib yet) - Lucide Svelte recommended by PRD
+  - The `@custom-variant dark` in app.css enables `dark:` Tailwind classes
+---
