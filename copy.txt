@@ -1,0 +1,35 @@
+# Your Tasks, Fully Autonomous.
+
+**From complex research to recurring reports, our AI Agents plan, execute, and deliver while you focus on the big picture.**
+
+[ Get Started for Free ] [ Book a Demo ]
+
+# ⚡ One Prompt. Infinite Actions.
+
+Stop managing micro-tasks. Describe what is needed in plain language. The agent handles the rest automatically.
+
+- Complex Multi-Step Logic: The agent automatically breaks down requests into a high-level plan. It handles search, extraction, and analysis across multiple stages.
+
+- Live Web Intelligence: Provide a URL. The agent will extract, summarize, and synthesize information into actionable insights.
+
+- File & Email Integration: The agent reads and writes data. Work products are delivered as Markdown files via email.
+
+- Flexible "Brain" Choice: Use modern LLMs, including GPT-4, Claude, or Gemini, to power the agent’s reasoning.
+
+# 🛠️ Set It and Forget It
+Automation that works on your schedule with transparency.
+
+- Schedule with Cron Patterns: Automate reports using industry-standard cron scheduling.
+- Real-Time Monitoring: Watch the agent execute each step of the plan in real-time.
+- Audit-Ready : Every task execution is recorded. Review the agent's logic and actions at any time.
+
+# 📈 Use Cases
+
+- Market Intelligence: "Search the top 5 competitors every Monday, summarize their latest blog posts, and email a Markdown report."
+
+- Data Extraction: "Visit these 10 documentation URLs, extract the pricing tables, and save the analysis to a file."
+
+- Content Operations: "Analyze this week's industry news and draft a newsletter based on the most relevant trends."
+Ready to put your work on autopilot?
+
+[ Deploy Your First Agent ]
