@@ -33,3 +33,49 @@ Thread: https://ampcode.com/threads/T-019c317d-18bd-75f0-8fa5-5ed2274b1d8d
   - SVG icons inline (no external icon lib yet) - Lucide Svelte recommended by PRD
   - The `@custom-variant dark` in app.css enables `dark:` Tailwind classes
 ---
+
+## 2026-02-06 - US-003 & US-004
+Thread: https://ampcode.com/threads/T-019c317d-18bd-75f0-8fa5-5ed2274b1d8d
+- Already implemented in previous iteration, marked as passes: true
+---
+
+## 2026-02-06 - US-005
+Thread: https://ampcode.com/threads/T-019c317d-18bd-75f0-8fa5-5ed2274b1d8d
+- Button component with primary/secondary variants, sm/md/lg sizes
+- Supports href prop for link buttons, loading spinner, disabled state
+- scale(1.02) hover, scale(0.98) click for tactile feedback
+- Files changed: src/lib/components/Button.svelte
+- **Learnings for future iterations:**
+  - Use Svelte Snippet type for children/slot props in Svelte 5
+  - Conditional rendering between `<a>` and `<button>` based on href prop
+---
+
+## 2026-02-06 - US-006
+Thread: https://ampcode.com/threads/T-019c317d-18bd-75f0-8fa5-5ed2274b1d8d
+- Card component with header/body/footer/image snippets
+- CSS-only hover effects to avoid a11y warnings on non-interactive elements
+- Border visible in light mode, transparent in dark mode
+- Files changed: src/lib/components/Card.svelte
+- **Learnings for future iterations:**
+  - Avoid JS onmouseenter/onmouseleave on non-interactive divs (causes a11y warnings)
+  - Use scoped CSS `:hover` instead for purely visual hover effects
+---
+
+## 2026-02-06 - US-007
+Thread: https://ampcode.com/threads/T-019c317d-18bd-75f0-8fa5-5ed2274b1d8d
+- Modal with sm/md/lg/xl sizes, slide-up animation, focus trap
+- Escape key close, backdrop click close, body scroll prevention
+- Header/body/footer snippets
+- Files changed: src/lib/components/Modal.svelte
+---
+
+## 2026-02-06 - US-008
+Thread: https://ampcode.com/threads/T-019c317d-18bd-75f0-8fa5-5ed2274b1d8d
+- Accordion with exclusive mode (one-at-a-time), chevron rotation
+- CSS grid-template-rows animation for smooth height transitions
+- Keyboard accessible (Enter/Space), aria-expanded
+- Files changed: src/lib/components/Accordion.svelte
+- **Learnings for future iterations:**
+  - Use `grid-template-rows: 0fr/1fr` trick for smooth height animation
+  - AccordionItem content passed as Snippet in the items array
+---
