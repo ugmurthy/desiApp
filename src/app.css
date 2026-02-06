@@ -43,3 +43,27 @@ body {
 	background-color: var(--color-bg);
 	color: var(--color-text);
 }
+
+.code-block-wrapper pre {
+	margin: 0;
+	padding: 0;
+	background: transparent !important;
+}
+
+.code-block-wrapper code {
+	font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+	font-size: 0.875rem;
+	line-height: 1.7;
+}
+
+.code-block-wrapper .shiki {
+	background: transparent !important;
+}
+
+.dark .code-block-wrapper .shiki .shiki-light {
+	display: none;
+}
+
+:not(.dark) .code-block-wrapper .shiki .shiki-dark {
+	display: none;
+}

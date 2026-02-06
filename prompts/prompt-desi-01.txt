@@ -1,0 +1,31 @@
+
+Load prd skill to create a PRD for following features:
+Use desiClient API SDK.
+ - here is the API documentation : in `./node_modules/desiClient/README.md`
+ 
+ - tenants are used to manage different plans for different users.
+    - tenants and tenantSlug are used to manage different plans for different users.
+    - 'freemium' is the default tenant for all users - free usage
+    - other valid tenantSlugs are 'premium' and 'enterprise' - these are for future use
+    - roles are 'member', 'viewer', 'admin'
+    - default role is 'member'
+
+ - the relevant auth api are :
+    - `auth.register(tenantSlug, body)`
+    - `auth.login(tenantSlug, body)`
+    - `auth.logout()`
+    - `auth.forgotPassword(tenantSlug, body)`
+    - `auth.resetPassword(body)`
+    - `auth.acceptInvite(token, body)`
+    - `auth.getMe()`
+
+- token persistence (svelte-kit) using HTTP only cookies 
+
+I need to create the following features for the app with default tenant as 'freemium' :
+- signin    (auth.login())
+- signup (auth.register()) requires Name, email, password, tenantSlug
+- forgot password (auth.forgotPassword())
+- reset password (auth.resetPassword())
+- profile page (auth.getMe())
+
+-

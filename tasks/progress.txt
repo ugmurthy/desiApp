@@ -1,0 +1,15 @@
+## Codebase Patterns
+- Use `pnpm` as package manager (never npm)
+- Typecheck with `pnpm check`
+- TailwindCSS v4 with `@tailwindcss/vite` plugin (not PostCSS)
+- Theme via `.dark` class on `<html>`, CSS variables in `src/app.css`
+- Svelte 5 runes: `$state`, `$props()`, `$derived`, `$effect`
+- Components in `src/lib/components/`, barrel export from `index.ts`
+- Server-only code in `src/lib/server/`
+- desiClient SDK: `import { ApiClient } from 'desiClient'`
+- All API calls server-side only (in +page.server.ts or server load functions)
+- Auth token in HTTP-only cookie named `auth_token`
+- Default tenant: `freemium`
+
+---
+

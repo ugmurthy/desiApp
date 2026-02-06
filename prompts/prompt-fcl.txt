@@ -1,0 +1,60 @@
+Load prd skill to create a PRD to accomplish the following:
+
+1. Design and implement a front end web app based on Svelte 5.x, tailwind CSS related tech stack  pnpm, vite
+- Aesthetic Style and design directions:
+    - Mininmalist 
+    - Clean
+    - Modern
+    - Professional
+    - Responsive
+    - Mobile first
+    - Dark / light theme switcher
+    - Navigation menu
+    - Landing page
+    - Professional looking
+- Layout and composition:
+    - grid Layout
+- strong typographic hierarchy
+    - clear size/weigth contract between headings and body text 
+- colors and visual effects:   
+    -  "Slate and Emerald" - avoid random color generation.
+    - use subtle visual effects to enhance the user experience
+
+- Common Components and UI Elements:
+    - Navigation menu - tHorizontal Top Navbar with a Mobile Hamburger Drawer.
+    - Dark / light theme switcher icon
+    - CTA Button - large rounded with hover lift effect
+    - Footer
+    - Modal - centered modal with slide up animation, size settable via props, close button, overlay, backdrop, close on escape key, close on click outside, close on click on close button
+    - Accordion - expandable content with smooth animation - use chevron icon
+    - Card - rounded corners, shadow, hover effect
+
+    - Tabs - horizontal tabs with smooth animation, active tab indicator, tab content, tab content transition
+    - Toast - top right notification with auto dismiss, close button, icon, title, description, action button
+    - tooltip - subtle tooltip with fade in animation.
+- pages needed:
+    - Landing page
+    - About page
+    - Contact page
+    - Blog page
+    - Blog post page ( blog data : Use local Markdown files )
+    - 404 page
+- Animations & Interactions:
+    - micro animations - subtle animations to enhance the user experience
+    - transitions - smooth transitions 300 ms eas-out 
+    - Hover effects - scale and showdow lift on hover
+    - Click effects - Scale-down (0.98) for tactile feedback
+    - Loading states - skeleton loading states for content that is being fetched
+    - Error states - error states for content that failed to load
+    - Page transitions - smooth page transitions on route change
+    - Scroll animations - fade in on scroll, slide in on scroll, scale in on scroll
+
+- technical contraints:
+    - use svelte 5.x : Utilize Svelte 5 Runes for all state management and component props
+    - use tailwind CSS
+    - use pnpm
+    - use vite
+    - performant - optimised for lazy loading
+
+Design  front end web app based on based on above design specifications and technical constraints and create a PRD for the front end web app.
+

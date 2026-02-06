@@ -1,0 +1,462 @@
+{
+  "project": "AI Agent SaaS Frontend Component Library",
+  "branchName": "ralph/frontend-component-library",
+  "description": "Modern, minimalist frontend web application and component library for an AI Autonomous Agent SaaS product. Built with Svelte 5.x, TailwindCSS, and Vite with dark/light theming, responsive layouts, and micro-animations.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Project Setup and Configuration",
+      "description": "As a developer, I need the project scaffolded with Svelte 5, TailwindCSS, and proper configuration so I can build components.",
+      "acceptanceCriteria": [
+        "Svelte 5.x with SvelteKit configured",
+        "TailwindCSS with custom Slate/Cyan color palette in config",
+        "Typography plugin configured for blog content",
+        "CSS variables for theme tokens (colors, spacing, shadows)",
+        "Vite optimized for lazy loading",
+        "pnpm as package manager",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-002",
+      "title": "Theme System and Switcher",
+      "description": "As a user, I want to toggle between dark and light themes so the interface matches my preference.",
+      "acceptanceCriteria": [
+        "ThemeSwitcher component with sun/moon icon toggle in src/lib/components/",
+        "Theme persists in localStorage",
+        "Respects system preference on first visit",
+        "Smooth color transition on theme change (300ms)",
+        "CSS variables update for both themes",
+        "Dark theme: Slate-900 background, Slate-100 text",
+        "Light theme: White background, Slate-900 text",
+        "Cyan-600 as primary accent in both themes",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "Navigation Component - Desktop",
+      "description": "As a user, I want a horizontal top navbar so I can navigate between pages easily.",
+      "acceptanceCriteria": [
+        "Horizontal navbar fixed at top",
+        "Logo/brand on left, nav links on right",
+        "Links: Home, About, Blog, Contact",
+        "Active link indicator (Cyan underline)",
+        "Hover effect on links (color transition)",
+        "ThemeSwitcher integrated in navbar",
+        "Responsive: hidden on mobile (<768px)",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "Navigation Component - Mobile Drawer",
+      "description": "As a mobile user, I want a hamburger menu that opens a slide-out drawer so I can navigate on small screens.",
+      "acceptanceCriteria": [
+        "Hamburger icon visible on mobile only",
+        "Drawer slides in from right with animation (300ms ease-out)",
+        "Overlay backdrop with click-to-close",
+        "Close on Escape key",
+        "Close button (X icon) in drawer",
+        "All nav links displayed vertically",
+        "ThemeSwitcher in drawer",
+        "Focus trapped within drawer when open",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-005",
+      "title": "CTA Button Component",
+      "description": "As a user, I want prominent call-to-action buttons that feel responsive to interaction.",
+      "acceptanceCriteria": [
+        "Button component with size variants (sm, md, lg) in src/lib/components/",
+        "Large rounded corners (full rounded for lg)",
+        "Cyan-600 primary color, Slate secondary variant",
+        "Hover: scale(1.02) + shadow lift effect",
+        "Click: scale(0.98) for tactile feedback",
+        "Disabled state with reduced opacity",
+        "Loading state with spinner",
+        "Props: variant, size, disabled, loading, href (for link buttons)",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "Card Component",
+      "description": "As a user, I want content displayed in cards with visual hierarchy and interactive feedback.",
+      "acceptanceCriteria": [
+        "Card component in src/lib/components/",
+        "Rounded corners (lg)",
+        "Subtle shadow (shadow-md)",
+        "Hover: shadow-lg + slight translateY(-2px)",
+        "Transition: 300ms ease-out",
+        "Slot for header, body, footer",
+        "Optional image slot with aspect ratio",
+        "Border in light theme, no border in dark",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "Modal Component",
+      "description": "As a user, I want modals for focused interactions without leaving the current context.",
+      "acceptanceCriteria": [
+        "Modal component in src/lib/components/",
+        "Centered modal with slide-up animation",
+        "Size prop: sm (400px), md (500px), lg (600px), xl (800px)",
+        "Close button (X) in top-right corner",
+        "Overlay backdrop (Slate-900/50)",
+        "Close on Escape key",
+        "Close on backdrop click",
+        "Focus trapped within modal",
+        "Prevent body scroll when open",
+        "Slot for header, body, footer",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 7,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-008",
+      "title": "Accordion Component",
+      "description": "As a user, I want expandable sections to progressively reveal content.",
+      "acceptanceCriteria": [
+        "Accordion component in src/lib/components/",
+        "Accordion container with multiple items",
+        "Chevron icon rotates on expand (180deg)",
+        "Smooth height animation (300ms ease-out)",
+        "Only one item open at a time (optional prop)",
+        "Keyboard accessible (Enter/Space to toggle)",
+        "aria-expanded attribute for accessibility",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 8,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-009",
+      "title": "Tabs Component",
+      "description": "As a user, I want tabbed interfaces to organize related content.",
+      "acceptanceCriteria": [
+        "Tabs component in src/lib/components/",
+        "Horizontal tab list with smooth indicator animation",
+        "Active tab: Cyan underline indicator that slides",
+        "Tab content with fade transition",
+        "Keyboard navigation (arrow keys)",
+        "ARIA roles: tablist, tab, tabpanel",
+        "Props: tabs array with label and content slot",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 9,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-010",
+      "title": "Toast/Notification Component",
+      "description": "As a user, I want non-intrusive notifications for system feedback.",
+      "acceptanceCriteria": [
+        "Toast component in src/lib/components/",
+        "Positioned top-right",
+        "Slide-in animation from right",
+        "Auto-dismiss after configurable duration (default 5s)",
+        "Progress bar showing remaining time (animates down)",
+        "Pause progress on hover",
+        "Close button",
+        "Variants: success (Cyan), error (Red), warning (Amber), info (Blue)",
+        "Icon, title, description slots",
+        "Optional action button",
+        "Toast store for programmatic triggering",
+        "Stack multiple toasts with spacing",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 10,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-011",
+      "title": "Tooltip Component",
+      "description": "As a user, I want contextual hints when hovering over elements.",
+      "acceptanceCriteria": [
+        "Tooltip component in src/lib/components/",
+        "Fade-in animation (150ms)",
+        "Position prop: top, bottom, left, right",
+        "Slate-800 background, white text",
+        "Small arrow pointing to trigger",
+        "Delay before show (300ms)",
+        "Max-width for long content",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 11,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-012",
+      "title": "Skeleton Loading Component",
+      "description": "As a user, I want visual placeholders while content loads.",
+      "acceptanceCriteria": [
+        "Skeleton component in src/lib/components/",
+        "Skeleton component with pulse animation",
+        "Variants: text, avatar, card, image",
+        "Configurable width/height",
+        "Matches component shapes (rounded for cards)",
+        "Slate-200 (light) / Slate-700 (dark) colors",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 12,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-013",
+      "title": "Footer Component",
+      "description": "As a user, I want a consistent footer across all pages.",
+      "acceptanceCriteria": [
+        "Footer component in src/lib/components/",
+        "Grid layout: 3-4 columns on desktop, stacked on mobile",
+        "Logo and tagline",
+        "Navigation links",
+        "Social media icons (placeholder links)",
+        "Copyright with current year",
+        "Slate background slightly darker than page",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 13,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-014",
+      "title": "Scroll Animations Utility",
+      "description": "As a user, I want elements to animate in as I scroll for a dynamic experience.",
+      "acceptanceCriteria": [
+        "ScrollAnimate component or action in src/lib/components/",
+        "IntersectionObserver-based scroll detection",
+        "Animation variants: fade-in, slide-up, scale-in",
+        "Staggered animations for lists/grids",
+        "Once prop: animate only on first appearance",
+        "Threshold configurable (default 0.1)",
+        "Respects prefers-reduced-motion",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 14,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-015",
+      "title": "Page Transitions",
+      "description": "As a user, I want smooth transitions between pages.",
+      "acceptanceCriteria": [
+        "Page transition wrapper in +layout.svelte",
+        "Fade transition on route change (300ms)",
+        "Content slides up slightly on enter",
+        "No layout shift during transition",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 15,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-016",
+      "title": "Landing Page",
+      "description": "As a visitor, I want a compelling landing page that showcases the AI agent service.",
+      "acceptanceCriteria": [
+        "Landing page at src/routes/+page.svelte",
+        "Hero section with headline 'Your Tasks, Fully Autonomous.', subheadline, CTA buttons",
+        "Features grid (3 columns desktop, 1 mobile) using Card components",
+        "'How it works' section with numbered steps",
+        "Testimonials/social proof section",
+        "Final CTA section before footer",
+        "Scroll animations: fade-in on scroll",
+        "Use copy from Appendix A of PRD",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 16,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-017",
+      "title": "About Page",
+      "description": "As a visitor, I want to learn about the AI agent service and team.",
+      "acceptanceCriteria": [
+        "About page at src/routes/about/+page.svelte",
+        "Mission statement section",
+        "Team/company story",
+        "Values or principles using Accordion component",
+        "Simple, clean layout",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 17,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-018",
+      "title": "Contact Page",
+      "description": "As a visitor, I want a simple way to get in touch.",
+      "acceptanceCriteria": [
+        "Contact page at src/routes/contact/+page.svelte",
+        "Contact email with mailto link",
+        "CTA Button styled for email link",
+        "Optional: address, social links",
+        "Simple, clean layout",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 18,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-019",
+      "title": "Blog Listing Page",
+      "description": "As a visitor, I want to browse blog posts in a grid layout.",
+      "acceptanceCriteria": [
+        "Blog listing page at src/routes/blog/+page.svelte",
+        "Grid of blog post cards (3 columns desktop, 1 mobile)",
+        "Card shows: title, excerpt, date, read time",
+        "Featured image placeholder",
+        "Click navigates to full post",
+        "Load markdown files from static/blog directory",
+        "Skeleton loading while fetching",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 19,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-020",
+      "title": "Blog Post Page",
+      "description": "As a reader, I want to read full blog posts with good typography.",
+      "acceptanceCriteria": [
+        "Dynamic route at src/routes/blog/[slug]/+page.svelte",
+        "Parse markdown with frontmatter (title, date, author, excerpt)",
+        "Prose styling via @tailwindcss/typography",
+        "Back to blog link",
+        "Estimated read time",
+        "Author info (optional)",
+        "404 if post not found",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 20,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-021",
+      "title": "Code Block Component with Syntax Highlighting",
+      "description": "As a blog reader, I want code blocks with syntax highlighting for better readability.",
+      "acceptanceCriteria": [
+        "Reusable CodeBlock component in src/lib/components/common/",
+        "Syntax highlighting via Shiki or Prism",
+        "Language label in top-right corner",
+        "Copy-to-clipboard button",
+        "Line numbers (optional prop)",
+        "Dark theme compatible",
+        "Supports common languages: JS, TS, Python, Bash, JSON, YAML, Markdown",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 21,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-022",
+      "title": "Mermaid Diagram Component",
+      "description": "As a blog reader, I want embedded diagrams rendered from Mermaid syntax.",
+      "acceptanceCriteria": [
+        "Reusable MermaidDiagram component in src/lib/components/common/",
+        "Renders Mermaid code blocks as SVG diagrams",
+        "Dark/light theme support",
+        "Loading state while rendering",
+        "Error state for invalid syntax",
+        "Lazy loaded (mermaid library loaded on demand)",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 22,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-023",
+      "title": "LaTeX/Math Component",
+      "description": "As a blog reader, I want mathematical equations rendered properly.",
+      "acceptanceCriteria": [
+        "Reusable MathBlock component in src/lib/components/common/",
+        "Inline math with $...$ syntax",
+        "Block math with $$...$$ syntax",
+        "Rendered via KaTeX (faster) or MathJax",
+        "Dark/light theme compatible",
+        "Lazy loaded (KaTeX library loaded on demand)",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 23,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-024",
+      "title": "404 Error Page",
+      "description": "As a user who lands on a broken link, I want a helpful error page.",
+      "acceptanceCriteria": [
+        "Error page at src/routes/+error.svelte",
+        "Clear 'Page not found' message",
+        "Illustration or icon (optional)",
+        "CTA button to return home",
+        "Consistent with site styling",
+        "Typecheck passes",
+        "Verify in browser using dev server"
+      ],
+      "priority": 24,
+      "passes": true,
+      "notes": ""
+    }
+  ]
+}
