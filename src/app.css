@@ -32,8 +32,14 @@
 	--shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.3);
 }
 
+*,
+*::before,
+*::after {
+	transition: background-color 300ms ease-out, color 300ms ease-out,
+		border-color 300ms ease-out, box-shadow 300ms ease-out;
+}
+
 body {
 	background-color: var(--color-bg);
 	color: var(--color-text);
-	transition: background-color 300ms ease-out, color 300ms ease-out;
 }
