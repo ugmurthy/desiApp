@@ -166,3 +166,31 @@ Thread: https://ampcode.com/threads/T-019c3726-cfda-7422-97b0-0ea8c0a4af65
   - Clarification flow state (dagId, query) is held in component state, not URL params
   - The resumeClarification action was also added here for US-010 since it's tightly coupled
 ---
+
+## 2026-02-07 - US-009 (plans-management)
+Thread: https://ampcode.com/threads/T-019c3726-cfda-7422-97b0-0ea8c0a4af65
+- Added admin "New Plan" button and modal with goalText, agentName dropdown, expandable advanced settings
+- Advanced settings: provider dropdown, model text input, temperature, maxTokens, seed
+- Two action buttons: "Create Plan" (dags.create) and "Create & Execute" (dags.createExecute)
+- Added `createPlan` form action to +page.server.ts
+- Updated `createExecute` action to pass through advanced settings
+- Modal uses existing Modal component at size `lg`
+- Files changed: src/routes/+page.server.ts, src/routes/+page.svelte
+
+## 2026-02-07 - US-010 (plans-management)
+Thread: https://ampcode.com/threads/T-019c3726-cfda-7422-97b0-0ea8c0a4af65
+- Already implemented as part of US-008 — clarification panel, resumeClarification action, recursive flow
+
+## 2026-02-07 - US-011, US-012 (plans-management)
+Thread: https://ampcode.com/threads/T-019c3726-cfda-7422-97b0-0ea8c0a4af65
+- Added Execute button on plan detail page (admin gets modal with provider/model; member executes directly)
+- Added Delete button (disabled with tooltip when executions exist; shows confirmation modal otherwise)
+- Added `execute` and `delete` form actions to plans/[id]/+page.server.ts
+- On successful delete, navigates back to plans list with toast
+- On successful execute, shows toast with execution ID and refreshes execution history
+- Files changed: src/routes/plans/[id]/+page.server.ts, src/routes/plans/[id]/+page.svelte
+- **Learnings for future iterations:**
+  - dags.execute({ id, body? }) — body is optional, only used for admin provider/model overrides
+  - dags.deleteById({ id }) — returns void (204)
+  - Use `goto('/')` after delete for navigation
+---
