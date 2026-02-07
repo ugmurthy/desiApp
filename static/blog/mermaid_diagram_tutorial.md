@@ -1,7 +1,7 @@
 ---
 title: "Mermaid Diagrams Tutorial"
-date: "2025-11-28"
-author: "DESI"
+date: "2026-02-06"
+author: "desiApp"
 excerpt: "Learn how to create beautiful diagrams using Mermaid syntax."
 readTime: 4
 ---

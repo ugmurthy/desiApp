@@ -33,7 +33,7 @@ export const actions: Actions = {
 		try {
 			const client = createApiClient();
 			await client.auth.resetPassword({
-				body: { token, password }
+				body: { token, newPassword: password }
 			});
 
 			return { success: true };

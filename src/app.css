@@ -60,10 +60,12 @@ body {
 	background: transparent !important;
 }
 
-.dark .code-block-wrapper .shiki .shiki-light {
-	display: none;
+.code-block-wrapper .shiki,
+.code-block-wrapper .shiki span {
+	color: var(--shiki-light) !important;
 }
 
-:not(.dark) .code-block-wrapper .shiki .shiki-dark {
-	display: none;
+.dark .code-block-wrapper .shiki,
+.dark .code-block-wrapper .shiki span {
+	color: var(--shiki-dark) !important;
 }

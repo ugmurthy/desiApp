@@ -28,4 +28,49 @@ I need to create the following features for the app with default tenant as 'free
 - reset password (auth.resetPassword())
 - profile page (auth.getMe())
 
--
+## Open Questions
+
+ - What fields does the `auth.register()` response include? (Need to confirm token field name — assumed `token` or nested in response)  
+ - What fields does `auth.login()` response include? (Same — assumed `token`)
+ - What fields does `auth.getMe()` return? (Assumed: `id`, `name`, `email`, `role`, `tenant` — adjust profile page accordingly)
+ - Should password have minimum length or complexity requirements beyond what the API enforces? 
+- What is the cookie `maxAge` / session duration? (Defaulting to 7 days)
+
+Answers to Clarification Questions
+
+1. `auth.register()` response is 
+`{
+  "message": "Verification email sent"
+}`
+The user then needs to click the link in the email to verify their email address. The verify email link expires in 24 hours.
+
+2. `auth.login()` response is 
+{
+  "token": "desi_session_abc123...",
+  "expiresAt": 1706745600,
+  "user": {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "email": "john@example.com",
+    "name": "John Doe",
+    "role": "member"
+  }
+}
+
+3. `auth.getMe()` response is
+`
+{
+  "id": "usr_abc123",
+  "email": "john@example.com",
+  "name": "John Doe",
+  "role": "admin",
+  "tenant": {
+    "id": "ten_xyz789",
+    "name": "Acme Corp",
+    "slug": "acme-corp",
+    "plan": "pro"
+  }
+}
+`
+4. Password requirements are: min 8 characters 
+
+5. Cookie maxAge is 7 days (604800 seconds)

@@ -11,7 +11,7 @@
 	let loading = $state(true);
 	let errorMsg = $state('');
 
-	const uniqueId = `mermaid-${crypto.randomUUID().slice(0, 8)}`;
+	const uniqueId = `mermaid-${Math.random().toString(36).slice(2, 10)}`;
 
 	onMount(async () => {
 		try {

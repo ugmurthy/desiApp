@@ -1,5 +1,5 @@
 import type { Actions } from './$types';
-import { redirect } from '@sveltejs/kit';
+import { isRedirect, redirect } from '@sveltejs/kit';
 import { createApiClient } from '$lib/server/api';
 
 export const actions: Actions = {

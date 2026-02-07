@@ -1,5 +1,5 @@
 import type { Actions } from './$types';
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, isRedirect, redirect } from '@sveltejs/kit';
 import { createApiClient } from '$lib/server/api';
 
 export const actions: Actions = {
@@ -32,6 +32,7 @@ export const actions: Actions = {
 			const redirectTo = url.searchParams.get('redirectTo') || '/';
 			redirect(303, redirectTo);
 		} catch (err: unknown) {
+			if (isRedirect(err)) throw err;
 			const error = err as { response?: { data?: { message?: string } } };
 			const message = error.response?.data?.message || 'Sign in failed.';
 			return fail(400, { error: message, email });
