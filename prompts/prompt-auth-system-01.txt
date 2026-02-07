@@ -74,3 +74,16 @@ The user then needs to click the link in the email to verify their email address
 4. Password requirements are: min 8 characters 
 
 5. Cookie maxAge is 7 days (604800 seconds)
+
+
+Reset Password feature:
+The reset password link provides a token that is valid for 24 hours.
+example link : http://localhost:3000/reset-password?token=-cZ1MIL13gjwUd72NvZIJIVwsFyLAiw-4cei9A1AbmU
+
+I need a reset password page that accepts the token and new password.
+
+
+The reset password page should have the following fields:
+- New Password
+- Confirm Password
+it should then submit the token and new password to `auth.resetPassword()`
