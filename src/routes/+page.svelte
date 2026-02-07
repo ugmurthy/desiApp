@@ -14,6 +14,12 @@
 	let { data } = $props();
 
 	let plans = $derived((data.plans ?? []) as Plan[]);
+	let searchQuery = $state('');
+	let filteredPlans = $derived(
+		searchQuery.trim() === ''
+			? plans
+			: plans.filter((p) => (p.dagTitle ?? '').toLowerCase().includes(searchQuery.trim().toLowerCase()))
+	);
 	let hasMore = $derived(data.hasMore ?? false);
 	let query = $derived(data.query);
 	let error = $derived(data.error);
@@ -191,6 +197,33 @@
 		{/if}
 	</div>
 
+	<!-- Search Input -->
+	<div class="relative mb-4">
+		<svg
+			xmlns="http://www.w3.org/2000/svg"
+			width="16"
+			height="16"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			class="absolute left-3 top-1/2 -translate-y-1/2"
+			style="color: var(--color-text-secondary);"
+		>
+			<circle cx="11" cy="11" r="8" />
+			<line x1="21" y1="21" x2="16.65" y2="16.65" />
+		</svg>
+		<input
+			type="text"
+			placeholder="Search by title..."
+			bind:value={searchQuery}
+			class="w-full rounded-lg border py-2 pl-9 pr-3 text-sm"
+			style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+		/>
+	</div>
+
 	<!-- Plans List -->
 	{#if isNavigating}
 		<div class="space-y-3">
@@ -198,17 +231,22 @@
 				<Skeleton variant="card" height="4.5rem" />
 			{/each}
 		</div>
-	{:else if plans.length === 0 && !error}
+	{:else if filteredPlans.length === 0 && !error}
 		<div class="flex flex-col items-center justify-center rounded-lg border py-16" style="border-color: var(--color-border);">
 			<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--color-text-secondary); opacity: 0.5;">
 				<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
 			</svg>
-			<p class="mt-4 text-lg font-medium" style="color: var(--color-text-secondary);">No plans found</p>
-			<p class="mt-1 text-sm" style="color: var(--color-text-secondary); opacity: 0.7;">Create a plan to get started.</p>
+			{#if searchQuery.trim() && plans.length > 0}
+				<p class="mt-4 text-lg font-medium" style="color: var(--color-text-secondary);">No matching plans</p>
+				<p class="mt-1 text-sm" style="color: var(--color-text-secondary); opacity: 0.7;">Try a different search term.</p>
+			{:else}
+				<p class="mt-4 text-lg font-medium" style="color: var(--color-text-secondary);">No plans found</p>
+				<p class="mt-1 text-sm" style="color: var(--color-text-secondary); opacity: 0.7;">Create a plan to get started.</p>
+			{/if}
 		</div>
 	{:else}
 		<div class="space-y-2">
-			{#each plans as plan}
+			{#each filteredPlans as plan}
 				<a
 					href="/plans/{plan.id}"
 					class="flex items-center justify-between rounded-lg border p-4 transition-colors hover:shadow-sm"
