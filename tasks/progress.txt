@@ -92,3 +92,13 @@ Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
 
 ---
 
+
+## 2026-02-07 - US-001 (plans-management)
+Thread: https://ampcode.com/threads/T-019c3719-884b-726b-8f6d-4d2d52551eeb
+- Added `src/routes/+page.server.ts` with auth guard that redirects to `/signin` when no `auth_token` cookie
+- Follows same pattern as profile page auth guard
+- Files changed: src/routes/+page.server.ts
+- **Learnings for future iterations:**
+  - Home page now requires auth; the landing page content in `+page.svelte` is only shown to authenticated users
+  - Layout server load already provides `user` data globally — page server load only needs to handle the redirect
+---
