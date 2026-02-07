@@ -15,6 +15,9 @@
 - Cookie config: `{ httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 604800 }`
 - Auth form pages use centered card layout: `min-h-[calc(100vh-4rem)]` with `max-w-md`
 - Inline validation errors styled with `color: #ef4444` and `rgba(239, 68, 68, 0.1)` background
+- dags.list() returns `{ dags: [...], hasMore: boolean }` — normalize defensively
+- Use URL search params for filters/pagination (SSR-friendly, shareable links)
+- Use `navigating` store from `$app/stores` for loading skeleton during client-side navigation
 
 ---
 
@@ -101,4 +104,19 @@ Thread: https://ampcode.com/threads/T-019c3719-884b-726b-8f6d-4d2d52551eeb
 - **Learnings for future iterations:**
   - Home page now requires auth; the landing page content in `+page.svelte` is only shown to authenticated users
   - Layout server load already provides `user` data globally — page server load only needs to handle the redirect
+---
+
+## 2026-02-07 - US-002, US-003, US-004, US-005 (plans-management)
+Thread: https://ampcode.com/threads/T-019c3719-884b-726b-8f6d-4d2d52551eeb
+- Replaced marketing homepage with plans dashboard for authenticated users
+- Created `+page.server.ts` with full query param parsing (status, createdAfter, createdBefore, limit, offset) and dags.list() call
+- Created `+page.svelte` with: plan list rows (dagTitle, status badge, date), empty state, loading skeleton, status filter tabs, date range picker, pagination controls
+- All filters use URL search params for SSR compatibility and shareable links
+- Files changed: src/routes/+page.server.ts, src/routes/+page.svelte
+- **Learnings for future iterations:**
+  - dags.list() returns `{ dags: [...], hasMore: boolean }` shape (normalized defensively)
+  - Status filter tabs use anchor links to trigger server re-fetch (SSR-first approach)
+  - Date inputs synced via $effect to avoid Svelte 5 `state_referenced_locally` warning
+  - Use `navigating` store from `$app/stores` for loading skeleton during client navigation
+  - buildUrl() helper centralizes query param construction and strips defaults/empty values
 ---
