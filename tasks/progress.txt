@@ -18,6 +18,12 @@
 - dags.list() returns `{ dags: [...], hasMore: boolean }` — normalize defensively
 - Use URL search params for filters/pagination (SSR-friendly, shareable links)
 - Use `navigating` store from `$app/stores` for loading skeleton during client-side navigation
+- Form actions in +page.server.ts: use `Actions` type, `fail()` for errors, return object for success/clarification
+- Access user role via `page.data.user` (from layout server load) — no need to re-fetch
+- dags.createExecute({ body: { goalText, agentName } }) returns `{ status, dagId?, clarificationQuery? }`
+- dags.resumeClarification({ id, body: { userResponse } }) — same response shape
+- Use `use:enhance` for progressive form submission with loading state
+- Sticky bottom input: use `fixed bottom-0` with z-50 and add `pb-24` to main content to prevent overlap
 
 ---
 
@@ -144,4 +150,19 @@ Thread: https://ampcode.com/threads/T-019c3722-4f17-718f-a384-a1e598a38cb1
   - `dags.executionbyDagId({ id })` returns `{ dagId, dagTitle, dagStatus, executions }` shape
   - Execution objects have `id` and `status` fields
   - Plan detail page links back to `/` (plans list)
+---
+
+## 2026-02-07 - US-008 (plans-management)
+Thread: https://ampcode.com/threads/T-019c3726-cfda-7422-97b0-0ea8c0a4af65
+- Added form actions (createExecute, resumeClarification) to +page.server.ts
+- Added member chat-like textarea at bottom of plans dashboard (sticky, shown only for non-admin users)
+- Handles success (toast + refresh) and clarification_required (inline panel with response input)
+- Ctrl/Cmd+Enter keyboard shortcut to submit
+- Loading spinner on submit button
+- Files changed: src/routes/+page.server.ts, src/routes/+page.svelte
+- **Learnings for future iterations:**
+  - Form actions share the same +page.server.ts as the load function
+  - `form` prop from $props() gives access to action results
+  - Clarification flow state (dagId, query) is held in component state, not URL params
+  - The resumeClarification action was also added here for US-010 since it's tightly coupled
 ---

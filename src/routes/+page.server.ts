@@ -77,11 +77,22 @@ export const actions: Actions = {
 			return fail(400, { error: 'Goal text is required' });
 		}
 
+		const body: Record<string, unknown> = { goalText, agentName };
+		const provider = formData.get('provider')?.toString()?.trim();
+		const model = formData.get('model')?.toString()?.trim();
+		const temperature = formData.get('temperature')?.toString()?.trim();
+		const maxTokens = formData.get('maxTokens')?.toString()?.trim();
+		const seed = formData.get('seed')?.toString()?.trim();
+
+		if (provider) body.provider = provider;
+		if (model) body.model = model;
+		if (temperature) body.temperature = Number.parseFloat(temperature);
+		if (maxTokens) body.maxTokens = Number.parseInt(maxTokens, 10);
+		if (seed) body.seed = Number.parseInt(seed, 10);
+
 		try {
 			const client = createApiClient(token);
-			const result = await client.dags.createExecute({
-				body: { goalText, agentName }
-			});
+			const result = await client.dags.createExecute({ body });
 
 			const status = (result as { status?: string }).status;
 
@@ -93,6 +104,45 @@ export const actions: Actions = {
 				};
 			}
 
+			return { status: 'success' };
+		} catch (err: unknown) {
+			const error = err as { response?: { data?: { message?: string } } };
+			return fail(500, {
+				error: error.response?.data?.message || 'Failed to create plan'
+			});
+		}
+	},
+
+	createPlan: async ({ cookies, request }) => {
+		const token = cookies.get('auth_token');
+		if (!token) {
+			redirect(303, '/signin');
+		}
+
+		const formData = await request.formData();
+		const goalText = formData.get('goalText')?.toString()?.trim();
+		const agentName = formData.get('agentName')?.toString()?.trim() || 'DecomposerV8';
+
+		if (!goalText) {
+			return fail(400, { error: 'Goal text is required' });
+		}
+
+		const body: Record<string, unknown> = { goalText, agentName };
+		const provider = formData.get('provider')?.toString()?.trim();
+		const model = formData.get('model')?.toString()?.trim();
+		const temperature = formData.get('temperature')?.toString()?.trim();
+		const maxTokens = formData.get('maxTokens')?.toString()?.trim();
+		const seed = formData.get('seed')?.toString()?.trim();
+
+		if (provider) body.provider = provider;
+		if (model) body.model = model;
+		if (temperature) body.temperature = Number.parseFloat(temperature);
+		if (maxTokens) body.maxTokens = Number.parseInt(maxTokens, 10);
+		if (seed) body.seed = Number.parseInt(seed, 10);
+
+		try {
+			const client = createApiClient(token);
+			await client.dags.create({ body });
 			return { status: 'success' };
 		} catch (err: unknown) {
 			const error = err as { response?: { data?: { message?: string } } };

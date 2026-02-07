@@ -3,7 +3,7 @@
 	import { navigating } from '$app/stores';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { Skeleton } from '$lib/components';
+	import { Skeleton, Modal } from '$lib/components';
 	import { toastStore } from '$lib/stores/toast';
 
 	interface Plan {
@@ -30,6 +30,7 @@
 
 	const user = $derived(page.data.user as { role: string } | null);
 	const isMember = $derived(user != null && user.role !== 'admin');
+	const isAdmin = $derived(user != null && user.role === 'admin');
 
 	let goalText = $state('');
 	let isSubmitting = $state(false);
@@ -39,6 +40,29 @@
 	let clarificationResponse = $state('');
 	let isClarifying = $state(false);
 
+	let showAdminModal = $state(false);
+	let adminGoalText = $state('');
+	let adminAgentName = $state('DecomposerV8');
+	let adminProvider = $state('');
+	let adminModel = $state('');
+	let adminTemperature = $state('');
+	let adminMaxTokens = $state('');
+	let adminSeed = $state('');
+	let showAdvanced = $state(false);
+	let isAdminSubmitting = $state(false);
+	let adminAction = $state<'createPlan' | 'createExecute'>('createExecute');
+
+	function resetAdminForm() {
+		adminGoalText = '';
+		adminAgentName = 'DecomposerV8';
+		adminProvider = '';
+		adminModel = '';
+		adminTemperature = '';
+		adminMaxTokens = '';
+		adminSeed = '';
+		showAdvanced = false;
+	}
+
 	$effect(() => {
 		if (form && 'status' in form) {
 			if (form.status === 'success') {
@@ -46,9 +70,12 @@
 				clarificationDagId = null;
 				clarificationQuery = null;
 				clarificationResponse = '';
+				showAdminModal = false;
+				resetAdminForm();
 				toastStore.addToast({ variant: 'success', title: 'Plan created successfully' });
 				invalidateAll();
 			} else if (form.status === 'clarification_required') {
+				showAdminModal = false;
 				clarificationDagId = (form as { dagId?: string }).dagId ?? null;
 				clarificationQuery = (form as { clarificationQuery?: string }).clarificationQuery ?? null;
 				clarificationResponse = '';
@@ -174,6 +201,15 @@
 <section class="mx-auto max-w-5xl px-6 py-8" class:pb-24={isMember}>
 	<div class="mb-6 flex items-center justify-between">
 		<h1 class="text-2xl font-bold" style="color: var(--color-text);">My Plans</h1>
+		{#if isAdmin}
+			<button
+				onclick={() => { showAdminModal = true; }}
+				class="rounded-lg px-4 py-2 text-sm font-medium"
+				style="background-color: var(--color-primary); color: #ffffff;"
+			>
+				+ New Plan
+			</button>
+		{/if}
 	</div>
 
 	{#if error}
@@ -429,4 +465,187 @@
 			</form>
 		</div>
 	</div>
+{/if}
+
+<!-- Admin New Plan Modal -->
+{#if isAdmin}
+	<Modal bind:open={showAdminModal} size="lg" onclose={() => resetAdminForm()}>
+		{#snippet header()}
+			<h2 class="text-lg font-bold" style="color: var(--color-text);">New Plan</h2>
+		{/snippet}
+
+		<form
+			id="admin-plan-form"
+			method="POST"
+			action="?/{adminAction}"
+			use:enhance={() => {
+				isAdminSubmitting = true;
+				return async ({ update }) => {
+					isAdminSubmitting = false;
+					await update();
+				};
+			}}
+		>
+			<div class="space-y-4">
+				<div>
+					<label for="admin-goal" class="mb-1 block text-sm font-medium" style="color: var(--color-text);">Goal</label>
+					<textarea
+						id="admin-goal"
+						name="goalText"
+						bind:value={adminGoalText}
+						placeholder="Describe what you want to accomplish..."
+						rows="3"
+						required
+						class="w-full resize-none rounded-lg border px-3 py-2 text-sm"
+						style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+					></textarea>
+				</div>
+
+				<div>
+					<label for="admin-agent" class="mb-1 block text-sm font-medium" style="color: var(--color-text);">Agent</label>
+					<select
+						id="admin-agent"
+						name="agentName"
+						bind:value={adminAgentName}
+						required
+						class="w-full rounded-lg border px-3 py-2 text-sm"
+						style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+					>
+						<option value="DecomposerV8">DecomposerV8</option>
+					</select>
+				</div>
+
+				<div>
+					<button
+						type="button"
+						onclick={() => { showAdvanced = !showAdvanced; }}
+						class="flex items-center gap-1 text-sm font-medium"
+						style="color: var(--color-primary);"
+					>
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							class="transition-transform"
+							style="transform: rotate({showAdvanced ? '90deg' : '0deg'});"
+						>
+							<polyline points="9 18 15 12 9 6" />
+						</svg>
+						Advanced Settings
+					</button>
+
+					{#if showAdvanced}
+						<div class="mt-3 space-y-3 rounded-lg border p-3" style="border-color: var(--color-border);">
+							<div>
+								<label for="admin-provider" class="mb-1 block text-xs font-medium" style="color: var(--color-text-secondary);">Provider</label>
+								<select
+									id="admin-provider"
+									name="provider"
+									bind:value={adminProvider}
+									class="w-full rounded-lg border px-3 py-1.5 text-sm"
+									style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+								>
+									<option value="">Default</option>
+									<option value="openai">OpenAI</option>
+									<option value="openrouter">OpenRouter</option>
+									<option value="ollama">Ollama</option>
+								</select>
+							</div>
+							<div>
+								<label for="admin-model" class="mb-1 block text-xs font-medium" style="color: var(--color-text-secondary);">Model</label>
+								<input
+									id="admin-model"
+									type="text"
+									name="model"
+									bind:value={adminModel}
+									placeholder="e.g. gpt-4"
+									class="w-full rounded-lg border px-3 py-1.5 text-sm"
+									style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+								/>
+							</div>
+							<div class="grid grid-cols-3 gap-3">
+								<div>
+									<label for="admin-temp" class="mb-1 block text-xs font-medium" style="color: var(--color-text-secondary);">Temperature</label>
+									<input
+										id="admin-temp"
+										type="number"
+										name="temperature"
+										bind:value={adminTemperature}
+										min="0"
+										max="2"
+										step="0.1"
+										placeholder="0.7"
+										class="w-full rounded-lg border px-3 py-1.5 text-sm"
+										style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+									/>
+								</div>
+								<div>
+									<label for="admin-tokens" class="mb-1 block text-xs font-medium" style="color: var(--color-text-secondary);">Max Tokens</label>
+									<input
+										id="admin-tokens"
+										type="number"
+										name="maxTokens"
+										bind:value={adminMaxTokens}
+										min="1"
+										placeholder="4096"
+										class="w-full rounded-lg border px-3 py-1.5 text-sm"
+										style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+									/>
+								</div>
+								<div>
+									<label for="admin-seed" class="mb-1 block text-xs font-medium" style="color: var(--color-text-secondary);">Seed</label>
+									<input
+										id="admin-seed"
+										type="number"
+										name="seed"
+										bind:value={adminSeed}
+										placeholder="Optional"
+										class="w-full rounded-lg border px-3 py-1.5 text-sm"
+										style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+									/>
+								</div>
+							</div>
+						</div>
+					{/if}
+				</div>
+			</div>
+		</form>
+
+		{#snippet footer()}
+			<div class="flex justify-end gap-2">
+				<button
+					type="submit"
+					form="admin-plan-form"
+					disabled={isAdminSubmitting || !adminGoalText.trim()}
+					onclick={() => { adminAction = 'createPlan'; }}
+					class="rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50"
+					style="border-color: var(--color-border); color: var(--color-text);"
+				>
+					{#if isAdminSubmitting && adminAction === 'createPlan'}
+						<svg class="mr-1 inline h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+					{/if}
+					Create Plan
+				</button>
+				<button
+					type="submit"
+					form="admin-plan-form"
+					disabled={isAdminSubmitting || !adminGoalText.trim()}
+					onclick={() => { adminAction = 'createExecute'; }}
+					class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+					style="background-color: var(--color-primary); color: #ffffff;"
+				>
+					{#if isAdminSubmitting && adminAction === 'createExecute'}
+						<svg class="mr-1 inline h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+					{/if}
+					Create &amp; Execute
+				</button>
+			</div>
+		{/snippet}
+	</Modal>
 {/if}
