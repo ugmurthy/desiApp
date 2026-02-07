@@ -1,186 +1,209 @@
 {
   "project": "desiApp",
-  "branchName": "ralph/auth-system",
-  "description": "Authentication system using desiClient SDK — registration, login, password management, profile, and auth-aware navbar with HTTP-only cookie token persistence.",
+  "branchName": "ralph/plans-management",
+  "description": "Plans Management - Dashboard for authenticated users to create, view, execute, and manage plans (DAGs) through the desiClient API SDK",
   "userStories": [
     {
       "id": "US-001",
-      "title": "Server-side API client helper",
-      "description": "As a developer, I need a server-side utility that creates a configured ApiClient instance so that all server routes can easily make authenticated API calls.",
+      "title": "Redirect unauthenticated users from home to sign-in",
+      "description": "As an unauthenticated user, when I visit the home page, I am redirected to the sign-in page so that only logged-in users can access the plans dashboard.",
       "acceptanceCriteria": [
-        "Create src/lib/server/api.ts that exports a function to create an ApiClient instance",
-        "Reads DESI_API_BASE_URL from $env/dynamic/private, falls back to http://localhost:3000",
-        "Accepts an optional token parameter to create authenticated client instances",
-        "Import ApiClient from 'desiClient'",
+        "If no valid auth token exists, visiting `/` redirects to `/signin`",
+        "Authenticated users see the plans dashboard at `/`",
         "Typecheck passes"
       ],
       "priority": 1,
-      "passes": true,
-      "notes": "Foundation for all other stories. SDK: import { ApiClient } from 'desiClient'. Constructor accepts { baseUrl, token }."
+      "passes": false,
+      "notes": ""
     },
     {
       "id": "US-002",
-      "title": "Auth state via layout server load",
-      "description": "As a user, I want the app to know whether I'm logged in on every page so that navigation and UI reflect my auth state.",
+      "title": "Plans list page — server-side data loading and basic list rendering",
+      "description": "As a logged-in user, I want the home page to fetch and display my plans so I can see and manage them.",
       "acceptanceCriteria": [
-        "Create src/routes/+layout.server.ts that reads the auth_token cookie",
-        "If token exists, create an authenticated ApiClient and call client.auth.getMe() to fetch user data",
-        "Return { user } (or { user: null } if no token or call fails) to all pages via $page.data",
-        "Typecheck passes"
+        "Home page (`/`) has a `+page.server.ts` that calls `dags.list()` via `createApiClient(token)` and passes plans to the page",
+        "Page renders a list of plans; each row shows `dagTitle`, a status badge, and created date",
+        "Status badges use distinct colors: green (active/completed), yellow (pending/paused), red (failed/cancelled)",
+        "Empty state message shown when no plans exist",
+        "Loading skeleton shown while fetching",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
       ],
       "priority": 2,
-      "passes": true,
-      "notes": "Depends on US-001 for createApiClient. auth.getMe() returns { id, email, name, role, tenant: { id, name, slug, plan } }. Catch errors (e.g. expired token) and return user: null."
+      "passes": false,
+      "notes": ""
     },
     {
       "id": "US-003",
-      "title": "Sign-up page",
-      "description": "As a new user, I want to register an account with my name, email, and password so that I can access the application.",
+      "title": "Plans list pagination controls",
+      "description": "As a logged-in user, I want pagination on the plans list so I can navigate through large sets of plans.",
       "acceptanceCriteria": [
-        "Create route at /signup (src/routes/signup/+page.svelte and src/routes/signup/+page.server.ts)",
-        "Form fields: Name, Email, Password, Confirm Password",
-        "Client-side validation: all fields required, passwords must match, email format, password min 8 chars",
-        "Server action calls client.auth.register({ tenantSlug: 'freemium', body: { name, email, password } })",
-        "On success, display confirmation message: 'Verification email sent. Please check your email and click the link to verify your account.'",
-        "Registration does NOT set an auth cookie",
-        "On failure, return error message and re-display form with entered values (except password)",
-        "Link to sign-in page ('Already have an account? Sign in')",
-        "Uses existing Button component from $lib/components",
+        "Pagination controls (Previous/Next) appear when `hasMore` is true",
+        "`limit` and `offset` are tracked in URL search params",
+        "Clicking Next/Previous re-fetches the list with updated offset",
         "Typecheck passes",
         "Verify in browser using dev-browser skill"
       ],
       "priority": 3,
-      "passes": true,
-      "notes": "API returns { message: 'Verification email sent' }. Catch AxiosError for API errors. Cookie config: httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 604800."
+      "passes": false,
+      "notes": ""
     },
     {
       "id": "US-004",
-      "title": "Resend verification email page",
-      "description": "As a user who registered but didn't receive or lost the verification email, I want to request it again so that I can complete account verification.",
+      "title": "Filter plans by status",
+      "description": "As a user, I want to filter plans by status so I can focus on specific plan states.",
       "acceptanceCriteria": [
-        "Create route at /resend-verification (src/routes/resend-verification/+page.svelte and src/routes/resend-verification/+page.server.ts)",
-        "Form field: Email",
-        "Server action calls client.auth.resendVerification({ tenantSlug: 'freemium', body: { email } })",
-        "On success, display confirmation message: 'Verification email sent. Please check your inbox.'",
-        "On failure, display error message",
-        "Link back to sign-in page",
-        "Uses existing Button component from $lib/components",
+        "Dropdown or tabs to filter by: All, Pending, Active, Paused, Completed, Failed, Cancelled",
+        "Selecting a filter re-fetches the list with the `status` query parameter",
+        "Active filter is visually indicated",
         "Typecheck passes",
         "Verify in browser using dev-browser skill"
       ],
       "priority": 4,
-      "passes": true,
-      "notes": "Also add a 'Resend verification email' link on the sign-up success message (in US-003's page) pointing to /resend-verification."
+      "passes": false,
+      "notes": ""
     },
     {
       "id": "US-005",
-      "title": "Sign-in page",
-      "description": "As a returning user, I want to sign in with my email and password so that I can access protected features.",
+      "title": "Filter plans by date range",
+      "description": "As a user, I want to filter plans by creation date so I can find plans from a specific time period.",
       "acceptanceCriteria": [
-        "Create route at /signin (src/routes/signin/+page.svelte and src/routes/signin/+page.server.ts)",
-        "Form fields: Email, Password",
-        "Client-side validation: all fields required, email format",
-        "Server action calls client.auth.login({ tenantSlug: 'freemium', body: { email, password } })",
-        "On success, set auth_token HTTP-only cookie (httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 604800) and redirect to redirectTo query param or /",
-        "On failure, return error message and re-display form with entered email",
-        "Link to sign-up page ('Don't have an account? Sign up')",
-        "Link to forgot password page",
-        "Link to resend verification page (shown contextually after verify-email errors)",
-        "Uses existing Button component from $lib/components",
+        "Date range picker with 'From' and 'To' date inputs",
+        "Dates passed as `createdAfter` and `createdBefore` query parameters to `dags.list()`",
+        "Clearing dates removes the filter",
         "Typecheck passes",
         "Verify in browser using dev-browser skill"
       ],
       "priority": 5,
-      "passes": true,
-      "notes": "API returns { token, expiresAt, user: { id, email, name, role } }. Use cookies.set() from SvelteKit RequestEvent. Redirect via SvelteKit redirect()."
+      "passes": false,
+      "notes": ""
     },
     {
       "id": "US-006",
-      "title": "Sign-out action",
-      "description": "As a signed-in user, I want to sign out so that my session is ended securely.",
+      "title": "Search plans by title (client-side)",
+      "description": "As a user, I want to search plans by title so I can quickly find a specific plan.",
       "acceptanceCriteria": [
-        "Create server action at /signout (src/routes/signout/+page.server.ts) that handles POST",
-        "Calls client.auth.logout() with the current token",
-        "Clears the auth_token cookie (set to empty with maxAge=0)",
-        "Redirects to /",
-        "Typecheck passes"
+        "Text input for searching by plan title",
+        "Search filters the displayed list client-side (no API call)",
+        "Search is case-insensitive",
+        "Clearing search shows full list",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
       ],
       "priority": 6,
-      "passes": true,
-      "notes": "Read auth_token from cookies, create authenticated client, call logout, then clear cookie and redirect."
+      "passes": false,
+      "notes": ""
     },
     {
       "id": "US-007",
-      "title": "Forgot password page",
-      "description": "As a user who forgot their password, I want to request a password reset email so that I can regain access to my account.",
+      "title": "View plan details and execution history",
+      "description": "As a user, when I click on a plan, I want to see its details and all past executions so I can understand what it does and what has run.",
       "acceptanceCriteria": [
-        "Create route at /forgot-password (src/routes/forgot-password/+page.svelte and src/routes/forgot-password/+page.server.ts)",
-        "Form field: Email",
-        "Server action calls client.auth.forgotPassword({ tenantSlug: 'freemium', body: { email } })",
-        "On success, display confirmation message ('Check your email for reset instructions')",
-        "On failure, display error message",
-        "Link back to sign-in page",
-        "Uses existing Button component from $lib/components",
+        "Clicking a plan row navigates to `/plans/[id]`",
+        "Detail page has a `+page.server.ts` that calls `dags.executionbyDagId(id)` to get dagTitle, dagStatus, and executions",
+        "Page shows: dagTitle, status, createdAt, updatedAt, metadata",
+        "Execution history section lists all executions; each shows id and status",
+        "Loading state while fetching",
+        "Back button to return to plans list",
         "Typecheck passes",
         "Verify in browser using dev-browser skill"
       ],
       "priority": 7,
-      "passes": true,
-      "notes": "API returns { message: string }."
+      "passes": false,
+      "notes": ""
     },
     {
       "id": "US-008",
-      "title": "Reset password page",
-      "description": "As a user who received a password reset email, I want to set a new password so that I can sign in again.",
+      "title": "Create a plan — member chat-like input",
+      "description": "As a member user, I want a simple chat-like input to create a plan by typing my goal, so that plan creation is quick and intuitive.",
       "acceptanceCriteria": [
-        "Create route at /reset-password (src/routes/reset-password/+page.svelte and src/routes/reset-password/+page.server.ts)",
-        "Reads token from URL query parameter (e.g. /reset-password?token=xyz)",
-        "Form fields: New Password, Confirm New Password",
-        "Client-side validation: passwords must match, minimum 8 characters",
-        "Server action calls client.auth.resetPassword({ body: { token, password } })",
-        "On success, display confirmation and link to sign-in page",
-        "On failure, display error message",
-        "Uses existing Button component from $lib/components",
+        "A multiline textarea (chat-style) at the bottom of the plans dashboard",
+        "User types a goal and clicks Send (or Ctrl/Cmd+Enter)",
+"`agentName` defaults to 'DecomposerV8' (agent selection dropdown is hidden for members)",
+        "Calls `dags.createExecute(body)` with `{ goalText, agentName: 'DecomposerV8' }` via a SvelteKit form action or API route",
+        "On `status: 'success'`, show success toast and refresh plans list",
+        "On `status: 'clarification_required'`, store dagId and clarificationQuery in component state for US-010",
+        "Loading indicator while request is in progress",
+        "Shown only when `user.role !== 'admin'`",
         "Typecheck passes",
         "Verify in browser using dev-browser skill"
       ],
       "priority": 8,
-      "passes": true,
-      "notes": "Token comes from URL search params, not cookies. API returns { message: string }."
+      "passes": false,
+      "notes": "Role check uses `user.role` already available from root layout data."
     },
     {
       "id": "US-009",
-      "title": "Profile page (protected)",
-      "description": "As a signed-in user, I want to view my profile information so that I can see my account details.",
+      "title": "Create a plan — admin full form with advanced settings",
+      "description": "As an admin user, I want a form with advanced settings to create a plan, so I can configure provider, model, temperature, and other options.",
       "acceptanceCriteria": [
-        "Create route at /profile (src/routes/profile/+page.svelte and src/routes/profile/+page.server.ts)",
-        "Server load function reads auth_token cookie; if absent, redirects to /signin?redirectTo=/profile",
-        "Calls client.auth.getMe() with the token and returns user data to the page",
-        "Displays user info: name, email, role, and tenant name/plan",
-        "Includes a sign-out button that POSTs to /signout",
-        "Uses existing Card and Button components from $lib/components",
+        "'New Plan' button opens a modal (use existing Modal component, size `lg`)",
+        "Required fields: `goalText` (textarea), `agentName` (dropdown, default 'DecomposerV8' — visible only to admins)",
+        "Expandable 'Advanced Settings' section with: `provider` (dropdown: openai, openrouter, ollama), `model` (text input), `temperature` (number 0-2), `maxTokens` (number), `seed` (number)",
+        "Two action buttons: 'Create Plan' (calls `dags.create()`) and 'Create & Execute' (calls `dags.createExecute()`)",
+        "On success, show success toast and refresh plans list",
+        "On `status: 'clarification_required'`, store dagId and clarificationQuery for US-010",
+        "Validation: goalText and agentName are required",
+        "Loading state on buttons while request is in progress",
+        "Shown only when `user.role === 'admin'`",
         "Typecheck passes",
         "Verify in browser using dev-browser skill"
       ],
       "priority": 9,
-      "passes": true,
-      "notes": "API returns { id, email, name, role, tenant: { id, name, slug, plan } }. Use SvelteKit redirect() for auth guard."
+      "passes": false,
+      "notes": "Role check uses `user.role` already available from root layout data."
     },
     {
       "id": "US-010",
-      "title": "Navbar auth-aware UI",
-      "description": "As a user, I want the navbar to show sign-in/sign-up links when logged out and profile/sign-out links when logged in.",
+      "title": "Handle clarification flow",
+      "description": "As a user, when a plan creation returns `clarification_required`, I want to see the clarification question and provide my response so that planning can continue.",
       "acceptanceCriteria": [
-        "Update Navbar.svelte to read user auth state from $page.data",
-        "When not authenticated: show 'Sign In' and 'Sign Up' links",
-        "When authenticated: show user name and 'Profile' link, plus a 'Sign Out' button/link",
-        "Sign Out posts to /signout",
+        "When `status: 'clarification_required'`, display the `clarificationQuery` text prominently in an inline panel or modal",
+        "Show a text input for the user to type their response",
+        "Submit calls `dags.resumeClarification(dagId, { userResponse })` via form action or API route",
+        "If response is again `clarification_required`, repeat the flow (re-render with new query)",
+        "If response is `success`, show success toast and refresh plans list",
         "Typecheck passes",
         "Verify in browser using dev-browser skill"
       ],
       "priority": 10,
-      "passes": true,
-      "notes": "User data comes from +layout.server.ts via $page.data.user. Update both desktop and mobile nav views."
+      "passes": false,
+      "notes": "Clarification state (dagId, clarificationQuery) comes from US-008 or US-009."
+    },
+    {
+      "id": "US-011",
+      "title": "Execute a plan from detail page",
+      "description": "As a user, I want to execute an existing plan from the plan detail page so I can run it.",
+      "acceptanceCriteria": [
+        "'Execute' button on the plan detail page",
+        "For admin users: clicking opens a modal to optionally select `provider` and `model` before executing",
+        "For member users: clicking executes immediately with no extra options",
+        "Calls `dags.execute(dagId, body?)` via form action or API route",
+        "On success, show toast with execution ID and refresh execution history",
+        "Loading state on button while request is in progress",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 11,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-012",
+      "title": "Delete a plan from detail page",
+      "description": "As a user, I want to delete a plan that has no executions so I can clean up unused plans.",
+      "acceptanceCriteria": [
+        "Delete button on the plan detail page",
+        "If executions exist, delete button is disabled with a tooltip: 'Cannot delete a plan with executions'",
+        "If no executions, clicking delete shows a confirmation dialog (use existing Modal component)",
+        "On confirm, calls `dags.delete(dagId)` with empty body `{}`",
+        "On success (204), show success toast and navigate back to plans list (`/`)",
+        "Typecheck passes",
+        "Verify in browser using dev-browser skill"
+      ],
+      "priority": 12,
+      "passes": false,
+      "notes": ""
     }
   ]
 }
