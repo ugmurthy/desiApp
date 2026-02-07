@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
+	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import ThemeSwitcher from './ThemeSwitcher.svelte';
 
 	interface Props {
 		open: boolean;
 		links: Array<{ href: string; label: string }>;
+		user: { name: string } | null;
 	}
 
-	let { open = $bindable(), links }: Props = $props();
+	let { open = $bindable(), links, user = null }: Props = $props();
 
 	let drawerEl: HTMLElement | undefined = $state();
 
@@ -105,7 +107,44 @@
 			</nav>
 
 			<div class="mt-6 border-t px-4 pt-4" style="border-color: var(--color-border);">
-				<div class="flex items-center gap-2">
+				{#if user}
+					<a
+						href="/profile"
+						onclick={close}
+						class="block rounded-lg px-3 py-3 text-base font-medium transition-colors duration-200"
+						style="color: var(--color-text-secondary);"
+					>
+						{user.name} — Profile
+					</a>
+					<form method="POST" action="/signout" use:enhance>
+						<button
+							type="submit"
+							onclick={close}
+							class="w-full rounded-lg px-3 py-3 text-left text-base font-medium transition-colors duration-200"
+							style="color: var(--color-text-secondary);"
+						>
+							Sign Out
+						</button>
+					</form>
+				{:else}
+					<a
+						href="/signin"
+						onclick={close}
+						class="block rounded-lg px-3 py-3 text-base font-medium transition-colors duration-200"
+						style="color: var(--color-text-secondary);"
+					>
+						Sign In
+					</a>
+					<a
+						href="/signup"
+						onclick={close}
+						class="block rounded-lg px-3 py-3 text-base font-medium transition-colors duration-200"
+						style="color: var(--color-primary);"
+					>
+						Sign Up
+					</a>
+				{/if}
+				<div class="mt-4 flex items-center gap-2">
 					<span class="text-sm" style="color: var(--color-text-secondary);">Theme</span>
 					<ThemeSwitcher />
 				</div>

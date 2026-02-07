@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import ThemeSwitcher from './ThemeSwitcher.svelte';
 	import MobileDrawer from './MobileDrawer.svelte';
@@ -11,6 +12,8 @@
 	];
 
 	let drawerOpen = $state(false);
+
+	const user = $derived(page.data.user as { name: string } | null);
 
 	function isActive(href: string): boolean {
 		if (href === '/') return page.url.pathname === '/';
@@ -51,6 +54,43 @@
 					{/if}
 				</a>
 			{/each}
+
+			<div class="ml-3 flex items-center gap-2">
+				{#if user}
+					<a
+						href="/profile"
+						class="px-3 py-2 text-sm font-medium transition-colors duration-200"
+						style="color: {isActive('/profile') ? 'var(--color-primary)' : 'var(--color-text-secondary)'};"
+					>
+						{user.name}
+					</a>
+					<form method="POST" action="/signout" use:enhance>
+						<button
+							type="submit"
+							class="px-3 py-2 text-sm font-medium transition-colors duration-200"
+							style="color: var(--color-text-secondary);"
+						>
+							Sign Out
+						</button>
+					</form>
+				{:else}
+					<a
+						href="/signin"
+						class="px-3 py-2 text-sm font-medium transition-colors duration-200"
+						style="color: var(--color-text-secondary);"
+					>
+						Sign In
+					</a>
+					<a
+						href="/signup"
+						class="rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-200"
+						style="background-color: var(--color-primary); color: #ffffff;"
+					>
+						Sign Up
+					</a>
+				{/if}
+			</div>
+
 			<div class="ml-2">
 				<ThemeSwitcher />
 			</div>
@@ -71,4 +111,4 @@
 	</div>
 </nav>
 
-<MobileDrawer bind:open={drawerOpen} {links} />
+<MobileDrawer bind:open={drawerOpen} {links} {user} />
