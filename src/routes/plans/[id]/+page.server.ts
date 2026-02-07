@@ -10,7 +10,10 @@ export const load: PageServerLoad = async ({ cookies, params }) => {
 
 	try {
 		const client = createApiClient(token);
-		const result = await client.dags.executionbyDagId({ id: params.id });
+		const [result, dagDetails] = await Promise.all([
+			client.dags.executionbyDagId({ id: params.id }),
+			client.dags.getById({ id: params.id })
+		]);
 		return {
 			plan: {
 				dagId: (result.dagId as string) ?? params.id,
@@ -18,12 +21,14 @@ export const load: PageServerLoad = async ({ cookies, params }) => {
 				dagStatus: (result.dagStatus as string) ?? 'unknown',
 				executions: Array.isArray(result.executions) ? result.executions : []
 			},
+			dagDetails,
 			error: null
 		};
 	} catch (err: unknown) {
 		const error = err as { response?: { data?: { message?: string } } };
 		return {
 			plan: null,
+			dagDetails: null,
 			error: error.response?.data?.message || 'Failed to load plan details'
 		};
 	}
