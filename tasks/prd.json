@@ -15,7 +15,7 @@
         "Typecheck passes"
       ],
       "priority": 1,
-      "passes": false,
+      "passes": true,
       "notes": "Foundation for all other stories. SDK: import { ApiClient } from 'desiClient'. Constructor accepts { baseUrl, token }."
     },
     {
@@ -29,7 +29,7 @@
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "Depends on US-001 for createApiClient. auth.getMe() returns { id, email, name, role, tenant: { id, name, slug, plan } }. Catch errors (e.g. expired token) and return user: null."
     },
     {
@@ -50,7 +50,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": "API returns { message: 'Verification email sent' }. Catch AxiosError for API errors. Cookie config: httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 604800."
     },
     {
@@ -69,7 +69,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 4,
-      "passes": false,
+      "passes": true,
       "notes": "Also add a 'Resend verification email' link on the sign-up success message (in US-003's page) pointing to /resend-verification."
     },
     {
@@ -91,7 +91,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 5,
-      "passes": false,
+      "passes": true,
       "notes": "API returns { token, expiresAt, user: { id, email, name, role } }. Use cookies.set() from SvelteKit RequestEvent. Redirect via SvelteKit redirect()."
     },
     {
@@ -106,7 +106,7 @@
         "Typecheck passes"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "Read auth_token from cookies, create authenticated client, call logout, then clear cookie and redirect."
     },
     {
@@ -125,7 +125,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 7,
-      "passes": false,
+      "passes": true,
       "notes": "API returns { message: string }."
     },
     {
@@ -145,7 +145,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 8,
-      "passes": false,
+      "passes": true,
       "notes": "Token comes from URL search params, not cookies. API returns { message: string }."
     },
     {
@@ -163,7 +163,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 9,
-      "passes": false,
+      "passes": true,
       "notes": "API returns { id, email, name, role, tenant: { id, name, slug, plan } }. Use SvelteKit redirect() for auth guard."
     },
     {
@@ -179,7 +179,7 @@
         "Verify in browser using dev-browser skill"
       ],
       "priority": 10,
-      "passes": false,
+      "passes": true,
       "notes": "User data comes from +layout.server.ts via $page.data.user. Update both desktop and mobile nav views."
     }
   ]

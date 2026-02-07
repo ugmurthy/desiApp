@@ -10,6 +10,85 @@
 - All API calls server-side only (in +page.server.ts or server load functions)
 - Auth token in HTTP-only cookie named `auth_token`
 - Default tenant: `freemium`
+- Axios is nested inside desiClient (node_modules/desiClient/node_modules/axios), do NOT import from 'axios' directly — use typed catch instead
+- Error handling pattern: `catch (err: unknown) { const error = err as { response?: { data?: { message?: string } } }; }`
+- Cookie config: `{ httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 604800 }`
+- Auth form pages use centered card layout: `min-h-[calc(100vh-4rem)]` with `max-w-md`
+- Inline validation errors styled with `color: #ef4444` and `rgba(239, 68, 68, 0.1)` background
+
+---
+
+## 2026-02-07 - US-001
+Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
+- Created `src/lib/server/api.ts` with `createApiClient()` factory
+- Files changed: src/lib/server/api.ts
+- **Learnings:** ApiClient constructor accepts `{ baseUrl, token }`, uses `$env/dynamic/private` for runtime config
+
+---
+
+## 2026-02-07 - US-002
+Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
+- Created `src/routes/+layout.server.ts` that reads auth_token cookie and fetches user via getMe()
+- Files changed: src/routes/+layout.server.ts
+- **Learnings:** Layout server load makes user available globally via $page.data.user
+
+---
+
+## 2026-02-07 - US-003
+Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
+- Created sign-up page with form validation, success state, and resend verification link
+- Files changed: src/routes/signup/+page.svelte, src/routes/signup/+page.server.ts
+- **Learnings:** Cannot import AxiosError from 'axios' — use typed catch pattern instead
+
+---
+
+## 2026-02-07 - US-004
+Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
+- Created resend verification email page
+- Files changed: src/routes/resend-verification/+page.svelte, src/routes/resend-verification/+page.server.ts
+
+---
+
+## 2026-02-07 - US-005
+Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
+- Created sign-in page with redirect support and contextual resend verification link
+- Files changed: src/routes/signin/+page.svelte, src/routes/signin/+page.server.ts
+
+---
+
+## 2026-02-07 - US-006
+Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
+- Created sign-out action that clears cookie and calls logout API
+- Files changed: src/routes/signout/+page.server.ts
+
+---
+
+## 2026-02-07 - US-007
+Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
+- Created forgot password page
+- Files changed: src/routes/forgot-password/+page.svelte, src/routes/forgot-password/+page.server.ts
+
+---
+
+## 2026-02-07 - US-008
+Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
+- Created reset password page with token from URL query params
+- Files changed: src/routes/reset-password/+page.svelte, src/routes/reset-password/+page.server.ts
+
+---
+
+## 2026-02-07 - US-009
+Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
+- Created protected profile page with auth guard redirect
+- Files changed: src/routes/profile/+page.svelte, src/routes/profile/+page.server.ts
+
+---
+
+## 2026-02-07 - US-010
+Thread: https://ampcode.com/threads/T-019c35df-3f09-74c3-ae40-e778dad974bb
+- Updated Navbar and MobileDrawer with auth-aware UI (sign in/up vs profile/sign out)
+- Files changed: src/lib/components/Navbar.svelte, src/lib/components/MobileDrawer.svelte
+- **Learnings:** MobileDrawer needs `user` prop passed from Navbar; use `$page.data.user` in Navbar
 
 ---
 
