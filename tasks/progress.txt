@@ -120,3 +120,28 @@ Thread: https://ampcode.com/threads/T-019c3719-884b-726b-8f6d-4d2d52551eeb
   - Use `navigating` store from `$app/stores` for loading skeleton during client navigation
   - buildUrl() helper centralizes query param construction and strips defaults/empty values
 ---
+
+## 2026-02-07 - US-006 (plans-management)
+Thread: https://ampcode.com/threads/T-019c3722-4f17-718f-a384-a1e598a38cb1
+- Added client-side search by title to plans list (+page.svelte)
+- Added `searchQuery` state and `filteredPlans` derived with case-insensitive filtering
+- Added search input with magnifying glass icon
+- Contextual empty state: "No matching plans" when search has no matches vs "No plans found" when list is empty
+- Files changed: src/routes/+page.svelte
+- **Learnings for future iterations:**
+  - Client-side filtering uses `$derived` over the server-fetched `plans` array — no API call needed
+  - Differentiate empty states based on whether a search filter is active
+---
+
+## 2026-02-07 - US-007 (plans-management)
+Thread: https://ampcode.com/threads/T-019c3722-4f17-718f-a384-a1e598a38cb1
+- Created plan detail page at `/plans/[id]`
+- Server load calls `dags.executionbyDagId({ id })` and returns plan + executions
+- Page shows dagTitle, status badge, plan ID, and execution history list
+- Back button, loading skeleton, error state, empty executions state all implemented
+- Files changed: src/routes/plans/[id]/+page.server.ts, src/routes/plans/[id]/+page.svelte
+- **Learnings for future iterations:**
+  - `dags.executionbyDagId({ id })` returns `{ dagId, dagTitle, dagStatus, executions }` shape
+  - Execution objects have `id` and `status` fields
+  - Plan detail page links back to `/` (plans list)
+---

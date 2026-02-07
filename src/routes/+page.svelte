@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { navigating } from '$app/stores';
+	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { Skeleton } from '$lib/components';
+	import { toastStore } from '$lib/stores/toast';
 
 	interface Plan {
 		id: string;
@@ -11,7 +14,7 @@
 		updatedAt?: string;
 	}
 
-	let { data } = $props();
+	let { data, form } = $props();
 
 	let plans = $derived((data.plans ?? []) as Plan[]);
 	let searchQuery = $state('');
@@ -24,6 +27,44 @@
 	let query = $derived(data.query);
 	let error = $derived(data.error);
 	let isNavigating = $derived(!!$navigating);
+
+	const user = $derived(page.data.user as { role: string } | null);
+	const isMember = $derived(user != null && user.role !== 'admin');
+
+	let goalText = $state('');
+	let isSubmitting = $state(false);
+
+	let clarificationDagId = $state<string | null>(null);
+	let clarificationQuery = $state<string | null>(null);
+	let clarificationResponse = $state('');
+	let isClarifying = $state(false);
+
+	$effect(() => {
+		if (form && 'status' in form) {
+			if (form.status === 'success') {
+				goalText = '';
+				clarificationDagId = null;
+				clarificationQuery = null;
+				clarificationResponse = '';
+				toastStore.addToast({ variant: 'success', title: 'Plan created successfully' });
+				invalidateAll();
+			} else if (form.status === 'clarification_required') {
+				clarificationDagId = (form as { dagId?: string }).dagId ?? null;
+				clarificationQuery = (form as { clarificationQuery?: string }).clarificationQuery ?? null;
+				clarificationResponse = '';
+			}
+		}
+		if (form && 'error' in form) {
+			toastStore.addToast({ variant: 'error', title: (form as { error?: string }).error ?? 'An error occurred' });
+		}
+	});
+
+	function handleKeydown(e: KeyboardEvent) {
+		if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+			const form = (e.target as HTMLElement)?.closest('form');
+			if (form) form.requestSubmit();
+		}
+	}
 
 	const statusColors: Record<string, { bg: string; text: string }> = {
 		active: { bg: 'rgba(34, 197, 94, 0.1)', text: '#16a34a' },
@@ -130,7 +171,7 @@
 	}
 </script>
 
-<section class="mx-auto max-w-5xl px-6 py-8">
+<section class="mx-auto max-w-5xl px-6 py-8" class:pb-24={isMember}>
 	<div class="mb-6 flex items-center justify-between">
 		<h1 class="text-2xl font-bold" style="color: var(--color-text);">My Plans</h1>
 	</div>
@@ -299,4 +340,93 @@
 			</div>
 		{/if}
 	{/if}
+
+	<!-- Clarification Panel (shown for all users when clarification is needed) -->
+	{#if clarificationDagId && clarificationQuery}
+		<div class="mt-6 rounded-lg border p-4" style="border-color: var(--color-primary); background-color: rgba(99, 102, 241, 0.05);">
+			<p class="mb-2 text-sm font-semibold" style="color: var(--color-primary);">Clarification Needed</p>
+			<p class="mb-3 text-sm" style="color: var(--color-text);">{clarificationQuery}</p>
+			<form
+				method="POST"
+				action="?/resumeClarification"
+				use:enhance={() => {
+					isClarifying = true;
+					return async ({ update }) => {
+						isClarifying = false;
+						await update();
+					};
+				}}
+			>
+				<input type="hidden" name="dagId" value={clarificationDagId} />
+				<div class="flex gap-2">
+					<input
+						type="text"
+						name="userResponse"
+						bind:value={clarificationResponse}
+						placeholder="Type your response..."
+						class="flex-1 rounded-lg border px-3 py-2 text-sm"
+						style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+						disabled={isClarifying}
+					/>
+					<button
+						type="submit"
+						disabled={isClarifying || !clarificationResponse.trim()}
+						class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+						style="background-color: var(--color-primary); color: #ffffff;"
+					>
+						{#if isClarifying}
+							<svg class="inline h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+						{:else}
+							Send
+						{/if}
+					</button>
+				</div>
+			</form>
+		</div>
+	{/if}
 </section>
+
+<!-- Member Chat-like Input (sticky bottom) -->
+{#if isMember}
+	<div class="fixed bottom-0 left-0 right-0 z-50 border-t" style="background-color: var(--color-bg); border-color: var(--color-border);">
+		<div class="mx-auto max-w-5xl px-6 py-3">
+			<form
+				method="POST"
+				action="?/createExecute"
+				use:enhance={() => {
+					isSubmitting = true;
+					return async ({ update }) => {
+						isSubmitting = false;
+						await update();
+					};
+				}}
+			>
+				<input type="hidden" name="agentName" value="DecomposerV8" />
+				<div class="flex gap-2">
+					<textarea
+						name="goalText"
+						bind:value={goalText}
+						placeholder="Describe your plan goal..."
+						rows="2"
+						onkeydown={handleKeydown}
+						disabled={isSubmitting}
+						class="flex-1 resize-none rounded-lg border px-3 py-2 text-sm"
+						style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+					></textarea>
+					<button
+						type="submit"
+						disabled={isSubmitting || !goalText.trim()}
+						class="self-end rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+						style="background-color: var(--color-primary); color: #ffffff;"
+					>
+						{#if isSubmitting}
+							<svg class="inline h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
+						{:else}
+							<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+						{/if}
+					</button>
+				</div>
+			</form>
+		</div>
+	</div>
+{/if}

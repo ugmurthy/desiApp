@@ -1,5 +1,5 @@
-import type { PageServerLoad } from './$types';
-import { redirect } from '@sveltejs/kit';
+import type { PageServerLoad, Actions } from './$types';
+import { redirect, fail } from '@sveltejs/kit';
 import { createApiClient } from '$lib/server/api';
 
 const VALID_STATUSES = ['pending', 'active', 'paused', 'completed', 'failed', 'cancelled'] as const;
@@ -59,5 +59,86 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 			query,
 			error: error.response?.data?.message || 'Failed to load plans'
 		};
+	}
+};
+
+export const actions: Actions = {
+	createExecute: async ({ cookies, request }) => {
+		const token = cookies.get('auth_token');
+		if (!token) {
+			redirect(303, '/signin');
+		}
+
+		const formData = await request.formData();
+		const goalText = formData.get('goalText')?.toString()?.trim();
+		const agentName = formData.get('agentName')?.toString()?.trim() || 'DecomposerV8';
+
+		if (!goalText) {
+			return fail(400, { error: 'Goal text is required' });
+		}
+
+		try {
+			const client = createApiClient(token);
+			const result = await client.dags.createExecute({
+				body: { goalText, agentName }
+			});
+
+			const status = (result as { status?: string }).status;
+
+			if (status === 'clarification_required') {
+				return {
+					status: 'clarification_required',
+					dagId: (result as { dagId?: string }).dagId,
+					clarificationQuery: (result as { clarificationQuery?: string }).clarificationQuery
+				};
+			}
+
+			return { status: 'success' };
+		} catch (err: unknown) {
+			const error = err as { response?: { data?: { message?: string } } };
+			return fail(500, {
+				error: error.response?.data?.message || 'Failed to create plan'
+			});
+		}
+	},
+
+	resumeClarification: async ({ cookies, request }) => {
+		const token = cookies.get('auth_token');
+		if (!token) {
+			redirect(303, '/signin');
+		}
+
+		const formData = await request.formData();
+		const dagId = formData.get('dagId')?.toString()?.trim();
+		const userResponse = formData.get('userResponse')?.toString()?.trim();
+
+		if (!dagId || !userResponse) {
+			return fail(400, { error: 'DAG ID and response are required' });
+		}
+
+		try {
+			const client = createApiClient(token);
+			const result = await client.dags.resumeClarification({
+				id: dagId,
+				body: { userResponse }
+			});
+
+			const status = (result as { status?: string }).status;
+
+			if (status === 'clarification_required') {
+				return {
+					status: 'clarification_required',
+					dagId,
+					clarificationQuery: (result as { clarificationQuery?: string }).clarificationQuery
+				};
+			}
+
+			return { status: 'success' };
+		} catch (err: unknown) {
+			const error = err as { response?: { data?: { message?: string } } };
+			return fail(500, {
+				error: error.response?.data?.message || 'Failed to submit clarification'
+			});
+		}
 	}
 };
