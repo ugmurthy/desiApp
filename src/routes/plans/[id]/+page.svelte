@@ -1,164 +1,399 @@
 <script lang="ts">
-  import { page } from "$app/state";
-  import { navigating } from "$app/stores";
-  import { enhance } from "$app/forms";
-  import { invalidateAll, goto } from "$app/navigation";
-  import { Skeleton, Modal, Tabs } from "$lib/components";
-  import { toastStore } from "$lib/stores/toast";
-  import { Marked } from "marked";
+	import { page } from '$app/state';
+	import { navigating } from '$app/stores';
+	import { enhance } from '$app/forms';
+	import { invalidateAll, goto } from '$app/navigation';
+	import { Skeleton, Modal, Tabs, MermaidDiagram } from '$lib/components';
+	import { toastStore } from '$lib/stores/toast';
+	import { generateBlueprintMermaid, type SubTask } from '$lib/utils/mermaid';
+	import { Marked } from 'marked';
 
-  interface Execution {
-    id: string;
-    status: string;
-  }
+	interface Execution {
+		id: string;
+		status: string;
+	}
 
-  interface Plan {
-    dagId: string;
-    dagTitle: string;
-    dagStatus: string;
-    executions: Execution[];
-  }
+	interface Plan {
+		dagId: string;
+		dagTitle: string;
+		dagStatus: string;
+		executions: Execution[];
+	}
 
-  let { data, form } = $props();
+	let { data, form } = $props();
 
-  let plan = $derived(data.plan as Plan | null);
-  let dagDetails = $derived(data.dagDetails as Record<string, unknown> | null);
-  let error = $derived(data.error as string | null);
-  let isNavigating = $derived(!!$navigating);
+	let plan = $derived(data.plan as Plan | null);
+	let dagDetails = $derived(data.dagDetails as Record<string, unknown> | null);
+	let error = $derived(data.error as string | null);
+	let apiBaseUrl = $derived(data.apiBaseUrl as string | null);
+	let authToken = $derived(data.authToken as string | undefined);
+	let isNavigating = $derived(!!$navigating);
 
-  const user = $derived(page.data.user as { role: string } | null);
-  const isAdmin = $derived(user != null && user.role === "admin");
+	const user = $derived(page.data.user as { role: string } | null);
+	const isAdmin = $derived(user != null && user.role === 'admin');
 
-  let isExecuting = $state(false);
-  let isDeleting = $state(false);
-  let showDeleteConfirm = $state(false);
-  let showExecuteModal = $state(false);
-  let execProvider = $state("");
-  let execModel = $state("");
-  let dagDetailsOpen = $state(false);
+	let isExecuting = $state(false);
+	let isDeleting = $state(false);
+	let showDeleteConfirm = $state(false);
+	let showExecuteModal = $state(false);
+	let execProvider = $state('');
+	let execModel = $state('');
+	let dagDetailsOpen = $state(false);
+	let currentExecutionId = $state<string | null>(null);
+	let realtimeStatus = $state<'idle' | 'connecting' | 'open' | 'error' | 'closed'>(
+		'idle',
+	);
+	let realtimeEvents = $state<
+		{
+			id: number;
+			timestamp: string;
+			type: string;
+			data: string;
+		}[]
+	>([]);
+	let abortController: AbortController | null = null;
 
-  const hasExecutions = $derived((plan?.executions?.length ?? 0) > 0);
+	const hasExecutions = $derived((plan?.executions?.length ?? 0) > 0);
 
-  const metadata = $derived(
-    (dagDetails?.metadata ?? null) as Record<string, unknown> | null,
-  );
+	interface UsageStats {
+		promptTokens?: number;
+		completionTokens?: number;
+		totalTokens?: number;
+	}
 
-  const marked = new Marked();
+	interface GenerationStats {
+		latency?: number;
+		model?: string;
+		generation_time?: number;
+		total_cost?: number;
+	}
 
-  const goalHtml = $derived.by(() => {
-    const goal = metadata?.goalText;
-    if (typeof goal !== "string" || !goal) return "";
-    return marked.parse(goal, { async: false }) as string;
-  });
+	interface PlanningAttempts {
+		attempt?: number;
+		generationStats: GenerationStats;
+		usage?: UsageStats;
+	}
 
-  const entities = $derived(
-    (Array.isArray(metadata?.result.entities)
-      ? metadata.result.entities
-      : []) as Record<string, unknown>[],
-  );
+	interface PlanMetadataResult {
+		entities?: Record<string, unknown>[];
+		sub_tasks?: Record<string, unknown>[];
+		synthesis_plan?: Record<string, unknown> | string | null;
+		validation?: Record<string, unknown> | null;
+		clarification_query?: string | Record<string, unknown> | null;
+	}
 
-  const subTasks = $derived(
-    (Array.isArray(metadata?.result.sub_tasks)
-      ? metadata.result.sub_tasks
-      : []) as Record<string, unknown>[],
-  );
+	interface PlanMetadata {
+		goalText?: string;
+		result?: PlanMetadataResult;
+		planningTotalUsage?: UsageStats | null;
+		planningAttempts?: PlanningAttempts[];
+		costUsd?: number | null;
+		planningTotalCostUsd?: string | number | null;
+	}
 
-  const synthesisPlan = $derived(
-    (metadata?.result.synthesis_plan ?? null) as
-      | Record<string, unknown>
-      | string
-      | null,
-  );
+	const metadata = $derived(
+		(dagDetails?.metadata ?? null) as PlanMetadata | null,
+	);
 
-  const validation = $derived(
-    (metadata?.result.validation ?? null) as Record<string, unknown> | null,
-  );
+	const marked = new Marked();
 
-  const clarificationQuery = $derived(
-    (metadata?.result.clarification_query ?? null) as
-      | string
-      | Record<string, unknown>
-      | null,
-  );
+	const goalHtml = $derived.by(() => {
+		const goal = metadata?.goalText;
+		if (typeof goal !== 'string' || !goal) return '';
+		return marked.parse(goal, { async: false }) as string;
+	});
 
-  interface UsageStats {
-    promptTokens?: number;
-    completionTokens?: number;
-    totalTokens?: number;
-  }
+	const entities = $derived(
+		(Array.isArray(metadata?.result?.entities)
+			? metadata.result.entities
+			: []) as Record<string, unknown>[],
+	);
 
-  interface GenerationStats {
-    latency?: number;
-    model?: string;
-    generation_time?: number;
-    total_cost?: number;
-  }
-  interface PlanningAttempts {
-    attempt?: number;
-    generationStats: GenerationStats;
-    usage?: UsageStats;
-  }
+	const subTasks = $derived(
+		(Array.isArray(metadata?.result?.sub_tasks)
+			? metadata.result.sub_tasks
+			: []) as Record<string, unknown>[],
+	);
 
-  const usage = $derived(
-    (metadata?.planningTotalUsage ?? null) as UsageStats | null,
-  );
+	const graphSubTasks = $derived.by(() => {
+		return subTasks
+			.map((task, index) => {
+				const idValue =
+					typeof task.id === 'string'
+						? task.id
+						: typeof task.taskId === 'string'
+							? task.taskId
+							: `task_${index + 1}`;
+				const description =
+					typeof task.description === 'string'
+						? task.description
+						: typeof task.title === 'string'
+							? task.title
+							: typeof task.name === 'string'
+								? task.name
+								: `Task ${index + 1}`;
+				const dependenciesRaw = Array.isArray(task.dependencies)
+					? task.dependencies
+					: Array.isArray(task.depends_on)
+						? task.depends_on
+						: [];
+				const dependencies = dependenciesRaw.filter(
+					(dep): dep is string => typeof dep === 'string',
+				);
 
-  const planningAttempts = $derived(
-    (Array.isArray(metadata?.planningAttempts)
-      ? metadata.planningAttempts
-      : []) as PlanningAttempts[],
-  );
+				return { id: idValue, description, dependencies };
+			})
+			.filter((task) => task.id && task.description);
+	});
 
-  const costUsd = $derived((metadata?.costUsd ?? null) as number | null);
-  const totalCost = $derived(
-    (parseFloat(metadata?.planningTotalCostUsd) ?? null) as number | null,
-  );
+	const blueprintMermaidCode = $derived.by(() => {
+		if (graphSubTasks.length === 0) return '';
+		return generateBlueprintMermaid(graphSubTasks as SubTask[]);
+	});
 
-  $effect(() => {
-    if (form && "status" in form) {
-      if (form.status === "executed") {
-        const execId = (form as { executionId?: string }).executionId;
-        toastStore.addToast({
-          variant: "success",
-          title: `Plan executed${execId ? ` (ID: ${execId})` : ""}`,
-        });
-        showExecuteModal = false;
-        execProvider = "";
-        execModel = "";
-        invalidateAll();
-      } else if (form.status === "deleted") {
-        toastStore.addToast({
-          variant: "success",
-          title: "Plan deleted successfully",
-        });
-        goto("/");
-      }
-    }
-    if (form && "error" in form) {
-      toastStore.addToast({
-        variant: "error",
-        title: (form as { error?: string }).error ?? "An error occurred",
-      });
-    }
-  });
+	const synthesisPlan = $derived(
+		(metadata?.result?.synthesis_plan ?? null) as
+			| Record<string, unknown>
+			| string
+			| null,
+	);
 
-  const statusColors: Record<string, { bg: string; text: string }> = {
-    active: { bg: "rgba(34, 197, 94, 0.1)", text: "#16a34a" },
-    completed: { bg: "rgba(34, 197, 94, 0.1)", text: "#16a34a" },
-    pending: { bg: "rgba(234, 179, 8, 0.1)", text: "#ca8a04" },
-    paused: { bg: "rgba(234, 179, 8, 0.1)", text: "#ca8a04" },
-    failed: { bg: "rgba(239, 68, 68, 0.1)", text: "#dc2626" },
-    cancelled: { bg: "rgba(239, 68, 68, 0.1)", text: "#dc2626" },
-  };
+	const validation = $derived(
+		(metadata?.result?.validation ?? null) as Record<string, unknown> | null,
+	);
 
-  function getStatusColor(status: string) {
-    return (
-      statusColors[status?.toLowerCase()] ?? {
-        bg: "rgba(148, 163, 184, 0.1)",
-        text: "#64748b",
-      }
-    );
-  }
+	const clarificationQuery = $derived(
+		(metadata?.result?.clarification_query ?? null) as
+			| string
+			| Record<string, unknown>
+			| null,
+	);
+
+	const usage = $derived(
+		(metadata?.planningTotalUsage ?? null) as UsageStats | null,
+	);
+
+	const planningAttempts = $derived(
+		(Array.isArray(metadata?.planningAttempts)
+			? metadata.planningAttempts
+			: []) as PlanningAttempts[],
+	);
+
+	const costUsd = $derived((metadata?.costUsd ?? null) as number | null);
+	const totalCost = $derived.by(() => {
+		if (metadata?.planningTotalCostUsd == null) return null;
+		const value =
+			typeof metadata.planningTotalCostUsd === 'number'
+				? metadata.planningTotalCostUsd
+				: parseFloat(metadata.planningTotalCostUsd);
+		return Number.isFinite(value) ? value : null;
+	});
+
+	$effect(() => {
+		if (form && 'status' in form) {
+			if (form.status === 'executed') {
+				const execId = (form as { executionId?: string }).executionId;
+				toastStore.addToast({
+					variant: 'success',
+					title: `Plan executed${execId ? ` (ID: ${execId})` : ""}`,
+				});
+				showExecuteModal = false;
+				execProvider = '';
+				execModel = '';
+				if (execId) {
+					currentExecutionId = execId;
+					realtimeEvents = [];
+				}
+				invalidateAll();
+			} else if (form.status === 'deleted') {
+				toastStore.addToast({
+					variant: 'success',
+					title: 'Plan deleted successfully',
+				});
+				goto('/');
+			}
+		}
+		if (form && 'error' in form) {
+			toastStore.addToast({
+				variant: 'error',
+				title: (form as { error?: string }).error ?? 'An error occurred',
+			});
+		}
+	});
+
+	function parseSSEEvents(chunk: string, buffer: string): { events: { type: string; data: string }[]; remaining: string } {
+		const text = buffer + chunk;
+		const events: { type: string; data: string }[] = [];
+		const blocks = text.split('\n\n');
+		const remaining = blocks.pop() ?? '';
+
+		for (const block of blocks) {
+			if (!block.trim()) continue;
+			let eventType = 'message';
+			const dataLines: string[] = [];
+			for (const line of block.split('\n')) {
+				if (line.startsWith('event:')) {
+					eventType = line.slice(6).trim();
+				} else if (line.startsWith('data:')) {
+					dataLines.push(line.slice(5).trim());
+				}
+			}
+			if (dataLines.length > 0) {
+				events.push({ type: eventType, data: dataLines.join('\n') });
+			}
+		}
+
+		return { events, remaining };
+	}
+
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		if (!currentExecutionId) {
+			realtimeStatus = 'idle';
+			realtimeEvents = [];
+			if (abortController) {
+				abortController.abort();
+				abortController = null;
+			}
+			return;
+		}
+
+		if (abortController) {
+			abortController.abort();
+			abortController = null;
+		}
+
+		const controller = new AbortController();
+		abortController = controller;
+
+		realtimeStatus = 'connecting';
+		const url = `/api/v2/executions/${currentExecutionId}/events`;
+
+		(async () => {
+			try {
+				const res = await fetch(url, {
+					signal: controller.signal,
+				});
+
+				if (!res.ok || !res.body) {
+					realtimeStatus = 'error';
+					return;
+				}
+
+				realtimeStatus = 'open';
+				const reader = res.body.getReader();
+				const decoder = new TextDecoder();
+				let sseBuffer = '';
+
+				while (true) {
+					const { done, value } = await reader.read();
+					if (done) break;
+
+					const chunk = decoder.decode(value, { stream: true });
+					const { events, remaining } = parseSSEEvents(chunk, sseBuffer);
+					sseBuffer = remaining;
+
+					for (const evt of events) {
+						let formatted = evt.data;
+						try {
+							const parsed = JSON.parse(evt.data);
+							formatted = JSON.stringify(parsed, null, 2);
+						} catch {
+							formatted = evt.data;
+						}
+
+						realtimeEvents = [
+							{
+								id: realtimeEvents.length + 1,
+								timestamp: new Date().toLocaleTimeString(),
+								type: evt.type,
+								data: formatted,
+							},
+							...realtimeEvents,
+						].slice(0, 50);
+					}
+				}
+
+				realtimeStatus = 'closed';
+			} catch (err) {
+				if (err instanceof DOMException && err.name === 'AbortError') {
+					realtimeStatus = 'closed';
+				} else {
+					realtimeStatus = 'error';
+				}
+			}
+		})();
+
+		return () => {
+			controller.abort();
+			realtimeStatus = 'closed';
+			if (abortController === controller) {
+				abortController = null;
+			}
+		};
+	});
+
+	const statusColors: Record<string, { bg: string; text: string }> = {
+		active: { bg: 'rgba(34, 197, 94, 0.1)', text: '#16a34a' },
+		completed: { bg: 'rgba(34, 197, 94, 0.1)', text: '#16a34a' },
+		pending: { bg: 'rgba(234, 179, 8, 0.1)', text: '#ca8a04' },
+		paused: { bg: 'rgba(234, 179, 8, 0.1)', text: '#ca8a04' },
+		failed: { bg: 'rgba(239, 68, 68, 0.1)', text: '#dc2626' },
+		cancelled: { bg: 'rgba(239, 68, 68, 0.1)', text: '#dc2626' },
+	};
+
+	function getStatusColor(status: string) {
+		return (
+			statusColors[status?.toLowerCase()] ?? {
+				bg: 'rgba(148, 163, 184, 0.1)',
+				text: '#64748b',
+			}
+		);
+	}
+
+	const realtimeStatusColors: Record<
+		string,
+		{ bg: string; text: string; label: string }
+	> = {
+		idle: {
+			bg: 'rgba(148, 163, 184, 0.1)',
+			text: '#64748b',
+			label: 'Idle',
+		},
+		connecting: {
+			bg: 'rgba(234, 179, 8, 0.1)',
+			text: '#ca8a04',
+			label: 'Connecting',
+		},
+		open: {
+			bg: 'rgba(34, 197, 94, 0.1)',
+			text: '#16a34a',
+			label: 'Live',
+		},
+		error: {
+			bg: 'rgba(239, 68, 68, 0.1)',
+			text: '#dc2626',
+			label: 'Error',
+		},
+		closed: {
+			bg: 'rgba(148, 163, 184, 0.1)',
+			text: '#64748b',
+			label: 'Closed',
+		},
+	};
+
+	function getRealtimeStatusBadge(status: string) {
+		return (
+			realtimeStatusColors[status] ??
+			realtimeStatusColors.idle ?? {
+				bg: 'rgba(148, 163, 184, 0.1)',
+				text: '#64748b',
+				label: 'Idle',
+			}
+		);
+	}
+
+	const realtimeBadge = $derived.by(() => getRealtimeStatusBadge(realtimeStatus));
 </script>
 
 <section class="mx-auto max-w-5xl px-6 py-8">
@@ -351,12 +586,70 @@
             { id: "goal", label: "Goal", content: goalTab },
             { id: "entities", label: "Entities", content: entitiesTab },
             { id: "tasks", label: "Tasks", content: tasksTab },
+            { id: "graph", label: "Graph", content: graphTab },
             { id: "other", label: "Other", content: otherTab },
             { id: "stats", label: "Stats", content: statsTab },
           ]}
         />
       </div>
     {/if}
+
+    <!-- Realtime Progress -->
+    <div
+      class="mb-6 rounded-lg border p-5"
+      style="border-color: var(--color-border); background-color: var(--color-bg);"
+    >
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2
+          class="text-sm font-semibold uppercase tracking-wide"
+          style="color: var(--color-text-secondary);"
+        >
+          Realtime Progress
+        </h2>
+        <span
+          class="rounded-full px-3 py-1 text-xs font-medium"
+          style="background-color: {realtimeBadge.bg}; color: {realtimeBadge.text};"
+        >
+          {realtimeBadge.label}
+        </span>
+      </div>
+      {#if currentExecutionId}
+        <p class="mb-3 text-xs" style="color: var(--color-text-secondary);">
+          Execution ID: <span class="font-mono">{currentExecutionId}</span>
+        </p>
+        {#if realtimeEvents.length === 0}
+          <p class="text-sm italic" style="color: var(--color-text-secondary);">
+            Waiting for events...
+          </p>
+        {:else}
+          <div class="space-y-2">
+            {#each realtimeEvents as event}
+              <div
+                class="rounded-lg border px-4 py-3"
+                style="border-color: var(--color-border);"
+              >
+                <div
+                  class="mb-2 flex items-center justify-between text-xs"
+                  style="color: var(--color-text-secondary);"
+                >
+                  <span>{event.timestamp}</span>
+                  <span class="font-mono uppercase">{event.type}</span>
+                </div>
+                <pre
+                  class="overflow-x-auto text-xs leading-relaxed"
+                  style="color: var(--color-text);"
+                >{event.data}</pre
+                >
+              </div>
+            {/each}
+          </div>
+        {/if}
+      {:else}
+        <p class="text-sm italic" style="color: var(--color-text-secondary);">
+          Execute the plan to stream progress updates.
+        </p>
+      {/if}
+    </div>
 
     <!-- DAG Details (raw) -->
     {#if isAdmin && dagDetails}
@@ -647,6 +940,16 @@
   </div>
 {/snippet}
 
+{#snippet graphTab()}
+  {#if blueprintMermaidCode}
+    <MermaidDiagram code={blueprintMermaidCode} />
+  {:else}
+    <p class="text-sm italic" style="color: var(--color-text-secondary);">
+      No graph data available.
+    </p>
+  {/if}
+{/snippet}
+
 {#snippet otherTab()}
   <div class="space-y-4">
     {#if validation}
@@ -889,28 +1192,28 @@
                   <td
                     class="px-3 py-2 font-mono"
                     style="color: var(--color-text);"
-                    >{stat.generationStats.model ?? "—"}</td
+                    >{stat.generationStats.model ?? "-"}</td
                   >
                   <td
                     class="px-3 py-2 font-mono"
                     style="color: var(--color-text);"
                     >{stat.generationStats.generation_time != null
                       ? `${(stat.generationStats?.generation_time / 1000).toFixed(2)}s`
-                      : "—"}</td
+                      : "-"}</td
                   >
                   <td
                     class="px-3 py-2 text-right tabular-nums"
                     style="color: var(--color-text);"
                   >
-                    {stat.generationStats.generation_time != null
-                      ? `$${(stat.generationStats?.total_cost).toFixed(4)}`
-                      : "—"}
+                    {stat.generationStats.total_cost != null
+                      ? `$${stat.generationStats.total_cost.toFixed(4)}`
+                      : "-"}
                   </td>
                   <td
                     class="px-3 py-2 text-right tabular-nums"
                     style="color: var(--color-text);"
                   >
-                    {stat.usage?.totalTokens?.toLocaleString() ?? "—"}
+                    {stat.usage?.totalTokens?.toLocaleString() ?? "-"}
                   </td>
                 </tr>
               {/each}

@@ -1,7 +1,8 @@
 import { ApiClient } from 'desiClient';
 import { env } from '$env/dynamic/private';
 
+export const apiBaseUrl = env.DESI_API_BASE_URL || 'http://localhost:3000';
+
 export function createApiClient(token?: string): ApiClient {
-	const baseUrl = env.DESI_API_BASE_URL || 'http://localhost:3000';
-	return new ApiClient({ baseUrl, token });
+	return new ApiClient({ baseUrl: apiBaseUrl, token });
 }
