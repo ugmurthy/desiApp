@@ -1,6 +1,7 @@
 import type { Actions } from './$types';
+import { dev } from '$app/environment';
 import { fail, isRedirect, redirect } from '@sveltejs/kit';
-import { createApiClient } from '$lib/server/api';
+import { createApiClient, tenantSlug } from '$lib/server/api';
 
 export const actions: Actions = {
 	default: async ({ request, cookies, url }) => {
@@ -15,7 +16,7 @@ export const actions: Actions = {
 		try {
 			const client = createApiClient();
 			const result = await client.auth.login({
-				tenantSlug: 'freemium',
+				tenantSlug,
 				body: { email, password }
 			});
 
@@ -23,13 +24,14 @@ export const actions: Actions = {
 
 			cookies.set('auth_token', token, {
 				httpOnly: true,
-				secure: true,
+				secure: !dev,
 				sameSite: 'lax',
 				path: '/',
 				maxAge: 604800
 			});
 
-			const redirectTo = url.searchParams.get('redirectTo') || '/';
+			const rawRedirect = url.searchParams.get('redirectTo') || '/';
+			const redirectTo = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/';
 			redirect(303, redirectTo);
 		} catch (err: unknown) {
 			if (isRedirect(err)) throw err;

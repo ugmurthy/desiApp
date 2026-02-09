@@ -3,191 +3,32 @@
 	import { navigating } from '$app/stores';
 	import { enhance } from '$app/forms';
 	import { invalidateAll, goto } from '$app/navigation';
-	import { Skeleton, Modal, Tabs, MermaidDiagram } from '$lib/components';
+	import { Skeleton, Tabs, MermaidDiagram } from '$lib/components';
 	import { toastStore } from '$lib/stores/toast';
-	import { generateBlueprintMermaid, type SubTask } from '$lib/utils/mermaid';
-	import { Marked } from 'marked';
-
-	interface Execution {
-		id: string;
-		status: string;
-	}
-
-	interface Plan {
-		dagId: string;
-		dagTitle: string;
-		dagStatus: string;
-		executions: Execution[];
-	}
+	import { createPlanMetadata, getStatusColor, type Plan } from '$lib/utils/plan-metadata.svelte';
+	import RealtimeEventsPanel from './RealtimeEventsPanel.svelte';
+	import PlanExecuteModal from './PlanExecuteModal.svelte';
+	import PlanDeleteModal from './PlanDeleteModal.svelte';
 
 	let { data, form } = $props();
 
 	let plan = $derived(data.plan as Plan | null);
 	let dagDetails = $derived(data.dagDetails as Record<string, unknown> | null);
 	let error = $derived(data.error as string | null);
-	let apiBaseUrl = $derived(data.apiBaseUrl as string | null);
-	let authToken = $derived(data.authToken as string | undefined);
 	let isNavigating = $derived(!!$navigating);
 
 	const user = $derived(page.data.user as { role: string } | null);
 	const isAdmin = $derived(user != null && user.role === 'admin');
 
 	let isExecuting = $state(false);
-	let isDeleting = $state(false);
 	let showDeleteConfirm = $state(false);
 	let showExecuteModal = $state(false);
-	let execProvider = $state('');
-	let execModel = $state('');
 	let dagDetailsOpen = $state(false);
 	let currentExecutionId = $state<string | null>(null);
-	let realtimeStatus = $state<'idle' | 'connecting' | 'open' | 'error' | 'closed'>(
-		'idle',
-	);
-	let realtimeEvents = $state<
-		{
-			id: number;
-			timestamp: string;
-			type: string;
-			data: string;
-		}[]
-	>([]);
-	let abortController: AbortController | null = null;
 
 	const hasExecutions = $derived((plan?.executions?.length ?? 0) > 0);
 
-	interface UsageStats {
-		promptTokens?: number;
-		completionTokens?: number;
-		totalTokens?: number;
-	}
-
-	interface GenerationStats {
-		latency?: number;
-		model?: string;
-		generation_time?: number;
-		total_cost?: number;
-	}
-
-	interface PlanningAttempts {
-		attempt?: number;
-		generationStats: GenerationStats;
-		usage?: UsageStats;
-	}
-
-	interface PlanMetadataResult {
-		entities?: Record<string, unknown>[];
-		sub_tasks?: Record<string, unknown>[];
-		synthesis_plan?: Record<string, unknown> | string | null;
-		validation?: Record<string, unknown> | null;
-		clarification_query?: string | Record<string, unknown> | null;
-	}
-
-	interface PlanMetadata {
-		goalText?: string;
-		result?: PlanMetadataResult;
-		planningTotalUsage?: UsageStats | null;
-		planningAttempts?: PlanningAttempts[];
-		costUsd?: number | null;
-		planningTotalCostUsd?: string | number | null;
-	}
-
-	const metadata = $derived(
-		(dagDetails?.metadata ?? null) as PlanMetadata | null,
-	);
-
-	const marked = new Marked();
-
-	const goalHtml = $derived.by(() => {
-		const goal = metadata?.goalText;
-		if (typeof goal !== 'string' || !goal) return '';
-		return marked.parse(goal, { async: false }) as string;
-	});
-
-	const entities = $derived(
-		(Array.isArray(metadata?.result?.entities)
-			? metadata.result.entities
-			: []) as Record<string, unknown>[],
-	);
-
-	const subTasks = $derived(
-		(Array.isArray(metadata?.result?.sub_tasks)
-			? metadata.result.sub_tasks
-			: []) as Record<string, unknown>[],
-	);
-
-	const graphSubTasks = $derived.by(() => {
-		return subTasks
-			.map((task, index) => {
-				const idValue =
-					typeof task.id === 'string'
-						? task.id
-						: typeof task.taskId === 'string'
-							? task.taskId
-							: `task_${index + 1}`;
-				const description =
-					typeof task.description === 'string'
-						? task.description
-						: typeof task.title === 'string'
-							? task.title
-							: typeof task.name === 'string'
-								? task.name
-								: `Task ${index + 1}`;
-				const dependenciesRaw = Array.isArray(task.dependencies)
-					? task.dependencies
-					: Array.isArray(task.depends_on)
-						? task.depends_on
-						: [];
-				const dependencies = dependenciesRaw.filter(
-					(dep): dep is string => typeof dep === 'string',
-				);
-
-				return { id: idValue, description, dependencies };
-			})
-			.filter((task) => task.id && task.description);
-	});
-
-	const blueprintMermaidCode = $derived.by(() => {
-		if (graphSubTasks.length === 0) return '';
-		return generateBlueprintMermaid(graphSubTasks as SubTask[]);
-	});
-
-	const synthesisPlan = $derived(
-		(metadata?.result?.synthesis_plan ?? null) as
-			| Record<string, unknown>
-			| string
-			| null,
-	);
-
-	const validation = $derived(
-		(metadata?.result?.validation ?? null) as Record<string, unknown> | null,
-	);
-
-	const clarificationQuery = $derived(
-		(metadata?.result?.clarification_query ?? null) as
-			| string
-			| Record<string, unknown>
-			| null,
-	);
-
-	const usage = $derived(
-		(metadata?.planningTotalUsage ?? null) as UsageStats | null,
-	);
-
-	const planningAttempts = $derived(
-		(Array.isArray(metadata?.planningAttempts)
-			? metadata.planningAttempts
-			: []) as PlanningAttempts[],
-	);
-
-	const costUsd = $derived((metadata?.costUsd ?? null) as number | null);
-	const totalCost = $derived.by(() => {
-		if (metadata?.planningTotalCostUsd == null) return null;
-		const value =
-			typeof metadata.planningTotalCostUsd === 'number'
-				? metadata.planningTotalCostUsd
-				: parseFloat(metadata.planningTotalCostUsd);
-		return Number.isFinite(value) ? value : null;
-	});
+	const meta = $derived.by(() => createPlanMetadata(dagDetails));
 
 	$effect(() => {
 		if (form && 'status' in form) {
@@ -198,11 +39,8 @@
 					title: `Plan executed${execId ? ` (ID: ${execId})` : ""}`,
 				});
 				showExecuteModal = false;
-				execProvider = '';
-				execModel = '';
 				if (execId) {
 					currentExecutionId = execId;
-					realtimeEvents = [];
 				}
 				invalidateAll();
 			} else if (form.status === 'deleted') {
@@ -220,180 +58,6 @@
 			});
 		}
 	});
-
-	function parseSSEEvents(chunk: string, buffer: string): { events: { type: string; data: string }[]; remaining: string } {
-		const text = buffer + chunk;
-		const events: { type: string; data: string }[] = [];
-		const blocks = text.split('\n\n');
-		const remaining = blocks.pop() ?? '';
-
-		for (const block of blocks) {
-			if (!block.trim()) continue;
-			let eventType = 'message';
-			const dataLines: string[] = [];
-			for (const line of block.split('\n')) {
-				if (line.startsWith('event:')) {
-					eventType = line.slice(6).trim();
-				} else if (line.startsWith('data:')) {
-					dataLines.push(line.slice(5).trim());
-				}
-			}
-			if (dataLines.length > 0) {
-				events.push({ type: eventType, data: dataLines.join('\n') });
-			}
-		}
-
-		return { events, remaining };
-	}
-
-	$effect(() => {
-		if (typeof window === 'undefined') return;
-		if (!currentExecutionId) {
-			realtimeStatus = 'idle';
-			realtimeEvents = [];
-			if (abortController) {
-				abortController.abort();
-				abortController = null;
-			}
-			return;
-		}
-
-		if (abortController) {
-			abortController.abort();
-			abortController = null;
-		}
-
-		const controller = new AbortController();
-		abortController = controller;
-
-		realtimeStatus = 'connecting';
-		const url = `/api/v2/executions/${currentExecutionId}/events`;
-
-		(async () => {
-			try {
-				const res = await fetch(url, {
-					signal: controller.signal,
-				});
-
-				if (!res.ok || !res.body) {
-					realtimeStatus = 'error';
-					return;
-				}
-
-				realtimeStatus = 'open';
-				const reader = res.body.getReader();
-				const decoder = new TextDecoder();
-				let sseBuffer = '';
-
-				while (true) {
-					const { done, value } = await reader.read();
-					if (done) break;
-
-					const chunk = decoder.decode(value, { stream: true });
-					const { events, remaining } = parseSSEEvents(chunk, sseBuffer);
-					sseBuffer = remaining;
-
-					for (const evt of events) {
-						let formatted = evt.data;
-						try {
-							const parsed = JSON.parse(evt.data);
-							formatted = JSON.stringify(parsed, null, 2);
-						} catch {
-							formatted = evt.data;
-						}
-
-						realtimeEvents = [
-							{
-								id: realtimeEvents.length + 1,
-								timestamp: new Date().toLocaleTimeString(),
-								type: evt.type,
-								data: formatted,
-							},
-							...realtimeEvents,
-						].slice(0, 50);
-					}
-				}
-
-				realtimeStatus = 'closed';
-			} catch (err) {
-				if (err instanceof DOMException && err.name === 'AbortError') {
-					realtimeStatus = 'closed';
-				} else {
-					realtimeStatus = 'error';
-				}
-			}
-		})();
-
-		return () => {
-			controller.abort();
-			realtimeStatus = 'closed';
-			if (abortController === controller) {
-				abortController = null;
-			}
-		};
-	});
-
-	const statusColors: Record<string, { bg: string; text: string }> = {
-		active: { bg: 'rgba(34, 197, 94, 0.1)', text: '#16a34a' },
-		completed: { bg: 'rgba(34, 197, 94, 0.1)', text: '#16a34a' },
-		pending: { bg: 'rgba(234, 179, 8, 0.1)', text: '#ca8a04' },
-		paused: { bg: 'rgba(234, 179, 8, 0.1)', text: '#ca8a04' },
-		failed: { bg: 'rgba(239, 68, 68, 0.1)', text: '#dc2626' },
-		cancelled: { bg: 'rgba(239, 68, 68, 0.1)', text: '#dc2626' },
-	};
-
-	function getStatusColor(status: string) {
-		return (
-			statusColors[status?.toLowerCase()] ?? {
-				bg: 'rgba(148, 163, 184, 0.1)',
-				text: '#64748b',
-			}
-		);
-	}
-
-	const realtimeStatusColors: Record<
-		string,
-		{ bg: string; text: string; label: string }
-	> = {
-		idle: {
-			bg: 'rgba(148, 163, 184, 0.1)',
-			text: '#64748b',
-			label: 'Idle',
-		},
-		connecting: {
-			bg: 'rgba(234, 179, 8, 0.1)',
-			text: '#ca8a04',
-			label: 'Connecting',
-		},
-		open: {
-			bg: 'rgba(34, 197, 94, 0.1)',
-			text: '#16a34a',
-			label: 'Live',
-		},
-		error: {
-			bg: 'rgba(239, 68, 68, 0.1)',
-			text: '#dc2626',
-			label: 'Error',
-		},
-		closed: {
-			bg: 'rgba(148, 163, 184, 0.1)',
-			text: '#64748b',
-			label: 'Closed',
-		},
-	};
-
-	function getRealtimeStatusBadge(status: string) {
-		return (
-			realtimeStatusColors[status] ??
-			realtimeStatusColors.idle ?? {
-				bg: 'rgba(148, 163, 184, 0.1)',
-				text: '#64748b',
-				label: 'Idle',
-			}
-		);
-	}
-
-	const realtimeBadge = $derived.by(() => getRealtimeStatusBadge(realtimeStatus));
 </script>
 
 <section class="mx-auto max-w-5xl px-6 py-8">
@@ -454,12 +118,9 @@
         </span>
       </div>
       <div class="flex gap-2">
-        <!-- Execute Button -->
         {#if isAdmin}
           <button
-            onclick={() => {
-              showExecuteModal = true;
-            }}
+            onclick={() => { showExecuteModal = true; }}
             class="rounded-lg px-4 py-2 text-sm font-medium"
             style="background-color: var(--color-primary); color: #ffffff;"
           >
@@ -508,7 +169,6 @@
           </form>
         {/if}
 
-        <!-- Delete Button -->
         {#if hasExecutions}
           <button
             disabled
@@ -520,9 +180,7 @@
           </button>
         {:else}
           <button
-            onclick={() => {
-              showDeleteConfirm = true;
-            }}
+            onclick={() => { showDeleteConfirm = true; }}
             class="rounded-lg border px-4 py-2 text-sm font-medium"
             style="border-color: var(--color-border); color: #dc2626;"
           >
@@ -576,7 +234,7 @@
     </div>
 
     <!-- Metadata Tabs -->
-    {#if metadata}
+    {#if meta.metadata}
       <div
         class="mb-6 rounded-lg border p-5"
         style="border-color: var(--color-border); background-color: var(--color-bg);"
@@ -595,61 +253,7 @@
     {/if}
 
     <!-- Realtime Progress -->
-    <div
-      class="mb-6 rounded-lg border p-5"
-      style="border-color: var(--color-border); background-color: var(--color-bg);"
-    >
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2
-          class="text-sm font-semibold uppercase tracking-wide"
-          style="color: var(--color-text-secondary);"
-        >
-          Realtime Progress
-        </h2>
-        <span
-          class="rounded-full px-3 py-1 text-xs font-medium"
-          style="background-color: {realtimeBadge.bg}; color: {realtimeBadge.text};"
-        >
-          {realtimeBadge.label}
-        </span>
-      </div>
-      {#if currentExecutionId}
-        <p class="mb-3 text-xs" style="color: var(--color-text-secondary);">
-          Execution ID: <span class="font-mono">{currentExecutionId}</span>
-        </p>
-        {#if realtimeEvents.length === 0}
-          <p class="text-sm italic" style="color: var(--color-text-secondary);">
-            Waiting for events...
-          </p>
-        {:else}
-          <div class="space-y-2">
-            {#each realtimeEvents as event}
-              <div
-                class="rounded-lg border px-4 py-3"
-                style="border-color: var(--color-border);"
-              >
-                <div
-                  class="mb-2 flex items-center justify-between text-xs"
-                  style="color: var(--color-text-secondary);"
-                >
-                  <span>{event.timestamp}</span>
-                  <span class="font-mono uppercase">{event.type}</span>
-                </div>
-                <pre
-                  class="overflow-x-auto text-xs leading-relaxed"
-                  style="color: var(--color-text);"
-                >{event.data}</pre
-                >
-              </div>
-            {/each}
-          </div>
-        {/if}
-      {:else}
-        <p class="text-sm italic" style="color: var(--color-text-secondary);">
-          Execute the plan to stream progress updates.
-        </p>
-      {/if}
-    </div>
+    <RealtimeEventsPanel executionId={currentExecutionId} />
 
     <!-- DAG Details (raw) -->
     {#if isAdmin && dagDetails}
@@ -759,12 +363,12 @@
 </section>
 
 {#snippet goalTab()}
-  {#if goalHtml}
+  {#if meta.goalHtml}
     <div
       class="prose dark:prose-invert max-w-none text-sm"
       style="color: var(--color-text);"
     >
-      {@html goalHtml}
+      {@html meta.goalHtml}
     </div>
   {:else}
     <p class="text-sm italic" style="color: var(--color-text-secondary);">
@@ -774,9 +378,9 @@
 {/snippet}
 
 {#snippet entitiesTab()}
-  {#if entities.length > 0}
+  {#if meta.entities.length > 0}
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {#each entities as entity, i}
+      {#each meta.entities as entity, i}
         <div
           class="rounded-lg border p-4"
           style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
@@ -834,9 +438,9 @@
 
 {#snippet tasksTab()}
   <div class="space-y-4">
-    {#if subTasks.length > 0}
+    {#if meta.subTasks.length > 0}
       <div class="space-y-2">
-        {#each subTasks as task, i}
+        {#each meta.subTasks as task, i}
           <div
             class="rounded-lg border p-4"
             style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
@@ -897,7 +501,7 @@
       </p>
     {/if}
 
-    {#if synthesisPlan}
+    {#if meta.synthesisPlan}
       <div
         class="rounded-lg border p-4"
         style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
@@ -922,15 +526,15 @@
           >
           Synthesis Plan
         </h3>
-        {#if typeof synthesisPlan === "string"}
+        {#if typeof meta.synthesisPlan === "string"}
           <p class="text-sm leading-relaxed" style="color: var(--color-text);">
-            {synthesisPlan}
+            {meta.synthesisPlan}
           </p>
         {:else}
           <pre
             class="overflow-x-auto text-xs leading-relaxed"
             style="color: var(--color-text);">{JSON.stringify(
-              synthesisPlan,
+              meta.synthesisPlan,
               null,
               2,
             )}</pre>
@@ -941,8 +545,8 @@
 {/snippet}
 
 {#snippet graphTab()}
-  {#if blueprintMermaidCode}
-    <MermaidDiagram code={blueprintMermaidCode} />
+  {#if meta.blueprintMermaidCode}
+    <MermaidDiagram code={meta.blueprintMermaidCode} />
   {:else}
     <p class="text-sm italic" style="color: var(--color-text-secondary);">
       No graph data available.
@@ -952,7 +556,7 @@
 
 {#snippet otherTab()}
   <div class="space-y-4">
-    {#if validation}
+    {#if meta.validation}
       <div
         class="rounded-lg border p-4"
         style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
@@ -978,7 +582,7 @@
           Validation
         </h3>
         <dl class="space-y-2">
-          {#each Object.entries(validation) as [key, value]}
+          {#each Object.entries(meta.validation) as [key, value]}
             <div class="flex items-start gap-2">
               <dt
                 class="shrink-0 text-xs font-medium capitalize"
@@ -1023,7 +627,7 @@
       </div>
     {/if}
 
-    {#if clarificationQuery}
+    {#if meta.clarificationQuery}
       <div
         class="rounded-lg border p-4"
         style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
@@ -1048,15 +652,15 @@
           >
           Clarification Query
         </h3>
-        {#if typeof clarificationQuery === "string"}
+        {#if typeof meta.clarificationQuery === "string"}
           <p class="text-sm leading-relaxed" style="color: var(--color-text);">
-            {clarificationQuery}
+            {meta.clarificationQuery}
           </p>
         {:else}
           <pre
             class="overflow-x-auto text-xs leading-relaxed"
             style="color: var(--color-text);">{JSON.stringify(
-              clarificationQuery,
+              meta.clarificationQuery,
               null,
               2,
             )}</pre>
@@ -1064,7 +668,7 @@
       </div>
     {/if}
 
-    {#if !validation && !clarificationQuery}
+    {#if !meta.validation && !meta.clarificationQuery}
       <p class="text-sm italic" style="color: var(--color-text-secondary);">
         No additional information available.
       </p>
@@ -1074,9 +678,9 @@
 
 {#snippet statsTab()}
   <div class="space-y-4">
-    {#if usage || costUsd !== null}
+    {#if meta.usage || meta.costUsd !== null}
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {#if usage?.promptTokens != null}
+        {#if meta.usage?.promptTokens != null}
           <div
             class="rounded-lg border p-3 text-center"
             style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
@@ -1085,14 +689,14 @@
               class="text-lg font-bold tabular-nums"
               style="color: var(--color-text);"
             >
-              {usage.promptTokens.toLocaleString()}
+              {meta.usage.promptTokens.toLocaleString()}
             </p>
             <p class="text-xs" style="color: var(--color-text-secondary);">
               Prompt Tokens
             </p>
           </div>
         {/if}
-        {#if usage?.completionTokens != null}
+        {#if meta.usage?.completionTokens != null}
           <div
             class="rounded-lg border p-3 text-center"
             style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
@@ -1101,14 +705,14 @@
               class="text-lg font-bold tabular-nums"
               style="color: var(--color-text);"
             >
-              {usage.completionTokens.toLocaleString()}
+              {meta.usage.completionTokens.toLocaleString()}
             </p>
             <p class="text-xs" style="color: var(--color-text-secondary);">
               Completion Tokens
             </p>
           </div>
         {/if}
-        {#if usage?.totalTokens != null}
+        {#if meta.usage?.totalTokens != null}
           <div
             class="rounded-lg border p-3 text-center"
             style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
@@ -1117,14 +721,14 @@
               class="text-lg font-bold tabular-nums"
               style="color: var(--color-text);"
             >
-              {usage.totalTokens.toLocaleString()}
+              {meta.usage.totalTokens.toLocaleString()}
             </p>
             <p class="text-xs" style="color: var(--color-text-secondary);">
               Total Tokens
             </p>
           </div>
         {/if}
-        {#if totalCost !== null}
+        {#if meta.totalCost !== null}
           <div
             class="rounded-lg border p-3 text-center"
             style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
@@ -1133,7 +737,7 @@
               class="text-lg font-bold tabular-nums"
               style="color: var(--color-primary);"
             >
-              ${totalCost.toFixed(4)}
+              ${meta.totalCost.toFixed(4)}
             </p>
             <p class="text-xs" style="color: var(--color-text-secondary);">
               Cost (USD)
@@ -1143,7 +747,7 @@
       </div>
     {/if}
 
-    {#if planningAttempts.length > 0}
+    {#if meta.planningAttempts.length > 0}
       <div>
         <h3
           class="mb-2 text-xs font-semibold uppercase tracking-wide"
@@ -1181,7 +785,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each planningAttempts as stat, i}
+              {#each meta.planningAttempts as stat, i}
                 <tr class="border-t" style="border-color: var(--color-border);">
                   <td
                     class="px-3 py-2 font-medium"
@@ -1223,7 +827,7 @@
       </div>
     {/if}
 
-    {#if !usage && costUsd === null && planningAttempts.length === 0}
+    {#if !meta.usage && meta.costUsd === null && meta.planningAttempts.length === 0}
       <p class="text-sm italic" style="color: var(--color-text-secondary);">
         No statistics available.
       </p>
@@ -1233,172 +837,8 @@
 
 <!-- Admin Execute Modal -->
 {#if isAdmin}
-  <Modal bind:open={showExecuteModal} size="sm">
-    {#snippet header()}
-      <h2 class="text-lg font-bold" style="color: var(--color-text);">
-        Execute Plan
-      </h2>
-    {/snippet}
-
-    <form
-      id="execute-form"
-      method="POST"
-      action="?/execute"
-      use:enhance={() => {
-        isExecuting = true;
-        return async ({ update }) => {
-          isExecuting = false;
-          await update();
-        };
-      }}
-    >
-      <div class="space-y-3">
-        <div>
-          <label
-            for="exec-provider"
-            class="mb-1 block text-sm font-medium"
-            style="color: var(--color-text);">Provider (optional)</label
-          >
-          <select
-            id="exec-provider"
-            name="provider"
-            bind:value={execProvider}
-            class="w-full rounded-lg border px-3 py-2 text-sm"
-            style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
-          >
-            <option value="">Default</option>
-            <option value="openai">OpenAI</option>
-            <option value="openrouter">OpenRouter</option>
-            <option value="ollama">Ollama</option>
-          </select>
-        </div>
-        <div>
-          <label
-            for="exec-model"
-            class="mb-1 block text-sm font-medium"
-            style="color: var(--color-text);">Model (optional)</label
-          >
-          <input
-            id="exec-model"
-            type="text"
-            name="model"
-            bind:value={execModel}
-            placeholder="e.g. gpt-4"
-            class="w-full rounded-lg border px-3 py-2 text-sm"
-            style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
-          />
-        </div>
-      </div>
-    </form>
-
-    {#snippet footer()}
-      <div class="flex justify-end gap-2">
-        <button
-          onclick={() => {
-            showExecuteModal = false;
-          }}
-          class="rounded-lg border px-4 py-2 text-sm font-medium"
-          style="border-color: var(--color-border); color: var(--color-text);"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          form="execute-form"
-          disabled={isExecuting}
-          class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
-          style="background-color: var(--color-primary); color: #ffffff;"
-        >
-          {#if isExecuting}
-            <svg
-              class="mr-1 inline h-4 w-4 animate-spin"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              ><circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle><path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-              ></path></svg
-            >
-          {/if}
-          Execute
-        </button>
-      </div>
-    {/snippet}
-  </Modal>
+  <PlanExecuteModal bind:open={showExecuteModal} />
 {/if}
 
 <!-- Delete Confirmation Modal -->
-<Modal bind:open={showDeleteConfirm} size="sm">
-  {#snippet header()}
-    <h2 class="text-lg font-bold" style="color: var(--color-text);">
-      Delete Plan
-    </h2>
-  {/snippet}
-
-  <p class="text-sm" style="color: var(--color-text-secondary);">
-    Are you sure you want to delete this plan? This action cannot be undone.
-  </p>
-
-  {#snippet footer()}
-    <div class="flex justify-end gap-2">
-      <button
-        onclick={() => {
-          showDeleteConfirm = false;
-        }}
-        class="rounded-lg border px-4 py-2 text-sm font-medium"
-        style="border-color: var(--color-border); color: var(--color-text);"
-      >
-        Cancel
-      </button>
-      <form
-        method="POST"
-        action="?/delete"
-        use:enhance={() => {
-          isDeleting = true;
-          return async ({ update }) => {
-            isDeleting = false;
-            await update();
-          };
-        }}
-      >
-        <button
-          type="submit"
-          disabled={isDeleting}
-          class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
-          style="background-color: #dc2626; color: #ffffff;"
-        >
-          {#if isDeleting}
-            <svg
-              class="mr-1 inline h-4 w-4 animate-spin"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              ><circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle><path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-              ></path></svg
-            >
-          {/if}
-          Delete
-        </button>
-      </form>
-    </div>
-  {/snippet}
-</Modal>
+<PlanDeleteModal bind:open={showDeleteConfirm} />

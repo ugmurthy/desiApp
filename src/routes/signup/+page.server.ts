@@ -1,6 +1,6 @@
 import type { Actions } from './$types';
 import { fail } from '@sveltejs/kit';
-import { createApiClient } from '$lib/server/api';
+import { createApiClient, tenantSlug } from '$lib/server/api';
 
 export const actions: Actions = {
 	default: async ({ request }) => {
@@ -25,7 +25,7 @@ export const actions: Actions = {
 		try {
 			const client = createApiClient();
 			await client.auth.register({
-				tenantSlug: 'freemium',
+				tenantSlug,
 				body: { name, email, password }
 			});
 

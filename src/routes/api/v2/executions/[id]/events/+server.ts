@@ -1,26 +1,98 @@
 import type { RequestHandler } from './$types';
 import { apiBaseUrl } from '$lib/server/api';
 
-export const GET: RequestHandler = async ({ params, cookies }) => {
+const EXEC_ID_RE = /^exec_[\w-]+$/;
+const MAX_DURATION_MS = 120_000;
+const MAX_CONNECTIONS_PER_USER = 5;
+
+const activeConnections = new Map<string, number>();
+
+export const GET: RequestHandler = async ({ params, cookies, request }) => {
 	const token = cookies.get('auth_token');
 	if (!token) {
 		return new Response('Unauthorized', { status: 401 });
 	}
 
-	const url = `${apiBaseUrl}/api/v2/executions/${params.id}/events`;
+	if (!EXEC_ID_RE.test(params.id)) {
+		return new Response('Invalid execution ID', { status: 400 });
+	}
 
-	const upstream = await fetch(url, {
-		headers: {
-			'Authorization': `Bearer ${token}`,
-			'Accept': 'text/event-stream',
-		},
-	});
+	const current = activeConnections.get(token) ?? 0;
+	if (current >= MAX_CONNECTIONS_PER_USER) {
+		return new Response('Too Many Requests', { status: 429 });
+	}
+	activeConnections.set(token, current + 1);
+
+	const controller = new AbortController();
+	const timeout = setTimeout(() => controller.abort(), MAX_DURATION_MS);
+
+	const onClientAbort = () => controller.abort();
+	request.signal.addEventListener('abort', onClientAbort);
+
+	const cleanup = () => {
+		clearTimeout(timeout);
+		request.signal.removeEventListener('abort', onClientAbort);
+		const count = activeConnections.get(token) ?? 1;
+		if (count <= 1) {
+			activeConnections.delete(token);
+		} else {
+			activeConnections.set(token, count - 1);
+		}
+	};
+
+	const url = `${apiBaseUrl}/api/v2/executions/${encodeURIComponent(params.id)}/events`;
+
+	let upstream: Response;
+	try {
+		upstream = await fetch(url, {
+			headers: {
+				'Authorization': `Bearer ${token}`,
+				'Accept': 'text/event-stream',
+			},
+			signal: controller.signal,
+		});
+	} catch {
+		cleanup();
+		return new Response('Upstream request failed', { status: 502 });
+	}
 
 	if (!upstream.ok || !upstream.body) {
+		cleanup();
 		return new Response(upstream.statusText, { status: upstream.status });
 	}
 
-	return new Response(upstream.body, {
+	const retryPrefix = new TextEncoder().encode('retry: 5000\n\n');
+	let prefixSent = false;
+
+	const stream = new ReadableStream({
+		async start(streamController) {
+			streamController.enqueue(retryPrefix);
+			prefixSent = true;
+
+			const reader = upstream.body!.getReader();
+			try {
+				while (true) {
+					const { done, value } = await reader.read();
+					if (done) break;
+					streamController.enqueue(value);
+				}
+				streamController.close();
+			} catch {
+				if (!prefixSent) {
+					streamController.close();
+				} else {
+					streamController.error();
+				}
+			} finally {
+				cleanup();
+			}
+		},
+		cancel() {
+			controller.abort();
+		},
+	});
+
+	return new Response(stream, {
 		headers: {
 			'Content-Type': 'text/event-stream',
 			'Cache-Control': 'no-cache',

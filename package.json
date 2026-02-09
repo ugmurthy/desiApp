@@ -27,6 +27,7 @@
 	"dependencies": {
 		"desiClient": "link:../desiBackend/desiClient",
 		"gray-matter": "^4.0.3",
+		"isomorphic-dompurify": "3.0.0-rc.2",
 		"marked": "^17.0.1",
 		"mermaid": "^11.12.2",
 		"shiki": "^3.22.0"

@@ -1,97 +1,130 @@
 import { error } from '@sveltejs/kit';
-import fs from 'node:fs';
 import path from 'node:path';
+import { stat, readFile } from 'node:fs/promises';
 import matter from 'gray-matter';
 import { Marked } from 'marked';
 import { highlightCode } from '$lib/server/highlight';
 import type { PageServerLoad } from './$types';
 
+interface CachedPost {
+	mtime: number;
+	result: { title: string; date: string; author: string; excerpt: string; readTime: string; html: string };
+}
+
+const postCache = new Map<string, CachedPost>();
+
+const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
+
 export const load: PageServerLoad = async ({ params }) => {
 	const { slug } = params;
-	const filePath = path.resolve('static/blog', `${slug}.md`);
 
-	if (!fs.existsSync(filePath)) {
-		error(404, 'Blog post not found');
+	if (!slugPattern.test(slug)) {
+		error(400, 'Invalid slug');
 	}
 
-	const raw = fs.readFileSync(filePath, 'utf-8');
-	const { data, content } = matter(raw);
+	const blogDir = path.resolve('static/blog');
+	const filePath = path.join(blogDir, `${slug}.md`);
+	const resolved = path.resolve(filePath);
+	if (!resolved.startsWith(blogDir + path.sep)) {
+		error(400, 'Invalid slug');
+	}
 
-	const marked = new Marked();
-	const codeBlocks: Array<{ placeholder: string; lang: string; code: string }> = [];
-
-	marked.use({
-		renderer: {
-			code({ text, lang }) {
-				const language = lang || 'text';
-				if (language === 'mermaid') {
-					const encoded = Buffer.from(text).toString('base64');
-					return `<div class="mermaid-diagram-placeholder" data-mermaid-code="${encoded}"></div>`;
-				}
-				const id = `__CODE_BLOCK_${codeBlocks.length}__`;
-				codeBlocks.push({ placeholder: id, lang: language, code: text });
-				return id;
-			}
+	try {
+		const fileStat = await stat(filePath);
+		const cached = postCache.get(slug);
+		if (cached && cached.mtime === fileStat.mtimeMs) {
+			return cached.result;
 		}
-	});
 
-	let html = await marked.parse(content);
+		const raw = await readFile(filePath, 'utf-8');
+		const { data, content } = matter(raw);
 
-	const mathBlocks: Array<{ placeholder: string; raw: string }> = [];
-	const blockMathRegex = /\$\$([^$]+?)\$\$/g;
-	let mathMatch;
-	while ((mathMatch = blockMathRegex.exec(html)) !== null) {
-		const id = `__MATH_BLOCK_${mathBlocks.length}__`;
-		mathBlocks.push({ placeholder: id, raw: mathMatch[1].trim() });
-		html = html.slice(0, mathMatch.index) + id + html.slice(mathMatch.index + mathMatch[0].length);
-		blockMathRegex.lastIndex = mathMatch.index + id.length;
-	}
+		const marked = new Marked();
+		const codeBlocks: Array<{ placeholder: string; lang: string; code: string }> = [];
 
-	const inlineMaths: Array<{ placeholder: string; raw: string }> = [];
-	const inlineMathRegex = /\$(\S(?:[^$]*?\S)?)\$/g;
-	while ((mathMatch = inlineMathRegex.exec(html)) !== null) {
-		const id = `__MATH_INLINE_${inlineMaths.length}__`;
-		inlineMaths.push({ placeholder: id, raw: mathMatch[1].trim() });
-		html = html.slice(0, mathMatch.index) + id + html.slice(mathMatch.index + mathMatch[0].length);
-		inlineMathRegex.lastIndex = mathMatch.index + id.length;
-	}
+		marked.use({
+			renderer: {
+				code({ text, lang }) {
+					const language = lang || 'text';
+					if (language === 'mermaid') {
+						const encoded = Buffer.from(text).toString('base64');
+						return `<div class="mermaid-diagram-placeholder" data-mermaid-code="${encoded}"></div>`;
+					}
+					const id = `__CODE_BLOCK_${codeBlocks.length}__`;
+					codeBlocks.push({ placeholder: id, lang: language, code: text });
+					return id;
+				}
+			}
+		});
 
-	for (const block of codeBlocks) {
-		const highlighted = await highlightCode(block.code, block.lang);
-		const escapedCode = block.code
-			.replace(/&/g, '&amp;')
-			.replace(/</g, '&lt;')
-			.replace(/>/g, '&gt;')
-			.replace(/"/g, '&quot;');
+		let html = await marked.parse(content);
 
-		const wrapper = `<div class="code-block-wrapper group relative my-4 overflow-hidden rounded-lg" style="background-color: var(--color-bg-secondary); border: 1px solid var(--color-border);">
+		const mathBlocks: Array<{ placeholder: string; raw: string }> = [];
+		const blockMathRegex = /\$\$([^$]+?)\$\$/g;
+		let mathMatch;
+		while ((mathMatch = blockMathRegex.exec(html)) !== null) {
+			const id = `__MATH_BLOCK_${mathBlocks.length}__`;
+			mathBlocks.push({ placeholder: id, raw: mathMatch[1].trim() });
+			html = html.slice(0, mathMatch.index) + id + html.slice(mathMatch.index + mathMatch[0].length);
+			blockMathRegex.lastIndex = mathMatch.index + id.length;
+		}
+
+		const inlineMaths: Array<{ placeholder: string; raw: string }> = [];
+		const inlineMathRegex = /\$(\S(?:[^$]*?\S)?)\$/g;
+		while ((mathMatch = inlineMathRegex.exec(html)) !== null) {
+			const id = `__MATH_INLINE_${inlineMaths.length}__`;
+			inlineMaths.push({ placeholder: id, raw: mathMatch[1].trim() });
+			html = html.slice(0, mathMatch.index) + id + html.slice(mathMatch.index + mathMatch[0].length);
+			inlineMathRegex.lastIndex = mathMatch.index + id.length;
+		}
+
+		const highlightedResults = await Promise.all(
+			codeBlocks.map((block) => highlightCode(block.code, block.lang))
+		);
+
+		for (let i = 0; i < codeBlocks.length; i++) {
+			const block = codeBlocks[i];
+			const highlighted = highlightedResults[i];
+			const escapedLang = block.lang.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+			const wrapper = `<div class="code-block-wrapper group relative my-4 overflow-hidden rounded-lg" style="background-color: var(--color-bg-secondary); border: 1px solid var(--color-border);">
 			<div class="flex items-center justify-between px-4 py-2 text-xs font-mono" style="border-bottom: 1px solid var(--color-border); color: var(--color-text-secondary);">
-				<span>${block.lang.toUpperCase()}</span>
-				<button onclick="(() => { navigator.clipboard.writeText(decodeURIComponent('${encodeURIComponent(block.code)}')); const b = event.currentTarget; b.textContent = 'Copied!'; setTimeout(() => b.textContent = 'Copy', 2000); })()" class="rounded px-2 py-1 text-xs transition-colors duration-150 hover:opacity-80" style="color: var(--color-text-secondary);" aria-label="Copy code">Copy</button>
+				<span>${escapedLang.toUpperCase()}</span>
+				<button class="copy-btn rounded px-2 py-1 text-xs transition-colors duration-150 hover:opacity-80" style="color: var(--color-text-secondary);" data-code="${encodeURIComponent(block.code).replace(/'/g, '%27')}" aria-label="Copy code">Copy</button>
 			</div>
 			<div class="overflow-x-auto p-4 text-sm">${highlighted}</div>
 		</div>`;
-		html = html.replace(block.placeholder, wrapper);
-	}
+			html = html.replace(block.placeholder, wrapper);
+		}
 
-	for (const mb of mathBlocks) {
-		const encoded = encodeURIComponent(mb.raw);
-		const wrapper = `<div class="math-block" data-math="${encoded}"></div>`;
-		html = html.replace(mb.placeholder, wrapper);
-	}
+		for (const mb of mathBlocks) {
+			const encoded = encodeURIComponent(mb.raw);
+			const wrapper = `<div class="math-block" data-math="${encoded}"></div>`;
+			html = html.replace(mb.placeholder, wrapper);
+		}
 
-	for (const mi of inlineMaths) {
-		const encoded = encodeURIComponent(mi.raw);
-		const wrapper = `<span class="math-inline" data-math="${encoded}"></span>`;
-		html = html.replace(mi.placeholder, wrapper);
-	}
+		for (const mi of inlineMaths) {
+			const encoded = encodeURIComponent(mi.raw);
+			const wrapper = `<span class="math-inline" data-math="${encoded}"></span>`;
+			html = html.replace(mi.placeholder, wrapper);
+		}
 
-	return {
-		title: data.title as string,
-		date: data.date as string,
-		author: data.author as string,
-		excerpt: data.excerpt as string,
-		readTime: data.readTime as string,
-		html
-	};
+		const result = {
+			title: data.title as string,
+			date: data.date as string,
+			author: data.author as string,
+			excerpt: data.excerpt as string,
+			readTime: data.readTime as string,
+			html
+		};
+
+		postCache.set(slug, { mtime: fileStat.mtimeMs, result });
+
+		return result;
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+			error(404, 'Blog post not found');
+		}
+		throw err;
+	}
 };

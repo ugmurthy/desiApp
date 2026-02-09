@@ -1,6 +1,6 @@
 import type { PageServerLoad, Actions } from './$types';
 import { redirect, fail } from '@sveltejs/kit';
-import { createApiClient, apiBaseUrl } from '$lib/server/api';
+import { createApiClient } from '$lib/server/api';
 
 export const load: PageServerLoad = async ({ cookies, params }) => {
 	const token = cookies.get('auth_token');
@@ -22,18 +22,14 @@ export const load: PageServerLoad = async ({ cookies, params }) => {
 				executions: Array.isArray(result.executions) ? result.executions : []
 			},
 			dagDetails,
-			error: null,
-			apiBaseUrl,
-			authToken: token
+			error: null
 		};
 	} catch (err: unknown) {
 		const error = err as { response?: { data?: { message?: string } } };
 		return {
 			plan: null,
 			dagDetails: null,
-			error: error.response?.data?.message || 'Failed to load plan details',
-			apiBaseUrl,
-			authToken: token
+			error: error.response?.data?.message || 'Failed to load plan details'
 		};
 	}
 };

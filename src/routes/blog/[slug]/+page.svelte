@@ -55,6 +55,19 @@
 				el.textContent = math;
 			}
 		}
+
+		const copyButtons = articleEl.querySelectorAll<HTMLButtonElement>('.copy-btn[data-code]');
+		for (const btn of copyButtons) {
+			btn.addEventListener('click', () => {
+				const encoded = btn.getAttribute('data-code');
+				if (!encoded) return;
+				const code = decodeURIComponent(encoded);
+				navigator.clipboard.writeText(code).then(() => {
+					btn.textContent = 'Copied!';
+					setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+				});
+			});
+		}
 	});
 </script>
 

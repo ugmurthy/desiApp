@@ -1,5 +1,6 @@
 import type { Actions } from './$types';
-import { isRedirect, redirect } from '@sveltejs/kit';
+import { dev } from '$app/environment';
+import { redirect } from '@sveltejs/kit';
 import { createApiClient } from '$lib/server/api';
 
 export const actions: Actions = {
@@ -17,7 +18,7 @@ export const actions: Actions = {
 
 		cookies.set('auth_token', '', {
 			httpOnly: true,
-			secure: true,
+			secure: !dev,
 			sameSite: 'lax',
 			path: '/',
 			maxAge: 0
