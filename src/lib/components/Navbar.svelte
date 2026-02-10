@@ -22,13 +22,13 @@
 </script>
 
 <nav
-	class="fixed top-0 right-0 left-0 z-50 border-b"
-	style="background-color: var(--color-bg); border-color: var(--color-border);"
+        class="fixed top-0 right-0 left-0 z-50 border-b"
+        style="background-color: var(--color-bg); border-color: var(--color-border);"
 >
-	<div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-		<a href="/" class="text-xl font-bold" style="color: var(--color-primary);">
-			desiApp
-		</a>
+        <div class="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:h-16 sm:px-6 lg:px-8">
+                <a href="/" class="text-lg font-bold sm:text-xl" style="color: var(--color-primary);">
+                        desiApp
+                </a>
 
 		<div class="hidden items-center gap-1 md:flex">
 			{#each links as link}
@@ -96,19 +96,22 @@
 			</div>
 		</div>
 
-		<button
-			class="inline-flex h-9 w-9 items-center justify-center rounded-lg md:hidden"
-			style="color: var(--color-text-secondary);"
-			aria-label="Open menu"
-			onclick={() => (drawerOpen = true)}
-		>
-			<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-				<line x1="3" y1="6" x2="21" y2="6" />
-				<line x1="3" y1="12" x2="21" y2="12" />
-				<line x1="3" y1="18" x2="21" y2="18" />
-			</svg>
-		</button>
-	</div>
+                <div class="flex items-center gap-2 md:hidden">
+                        <ThemeSwitcher />
+                        <button
+                                class="inline-flex h-10 w-10 items-center justify-center rounded-lg"
+                                style="color: var(--color-text-secondary);"
+                                aria-label="Open menu"
+                                onclick={() => (drawerOpen = true)}
+                        >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <line x1="3" y1="6" x2="21" y2="6" />
+                                        <line x1="3" y1="12" x2="21" y2="12" />
+                                        <line x1="3" y1="18" x2="21" y2="18" />
+                                </svg>
+                        </button>
+                </div>
+        </div>
 </nav>
 
 <MobileDrawer bind:open={drawerOpen} {links} {user} />

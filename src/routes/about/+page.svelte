@@ -19,20 +19,20 @@
 {/snippet}
 
 <!-- Hero -->
-<section class="py-20 px-6">
-	<div class="max-w-3xl mx-auto text-center">
-		<h1 class="text-4xl md:text-5xl font-bold" style="color: var(--color-text);">About DESI</h1>
-		<p class="mt-4 text-lg" style="color: var(--color-text-secondary);">
-			Building the future of autonomous work.
-		</p>
-	</div>
+<section class="py-16 px-4 sm:px-6 sm:py-20">
+        <div class="max-w-3xl mx-auto text-center">
+                <h1 class="text-3xl sm:text-4xl md:text-5xl font-bold" style="color: var(--color-text);">About DESI</h1>
+                <p class="mt-4 text-base sm:text-lg" style="color: var(--color-text-secondary);">
+                        Building the future of autonomous work.
+                </p>
+        </div>
 </section>
 
 <!-- Mission Statement -->
-<section class="py-16 px-6" style="background-color: var(--color-bg-secondary);">
-	<div class="max-w-3xl mx-auto">
-		<h2 class="text-2xl font-bold mb-6" style="color: var(--color-text);">Our Mission</h2>
-		<p class="text-lg leading-relaxed" style="color: var(--color-text-secondary);">
+<section class="py-16 px-4 sm:px-6" style="background-color: var(--color-bg-secondary);">
+        <div class="max-w-3xl mx-auto">
+                <h2 class="text-2xl font-bold mb-6" style="color: var(--color-text);">Our Mission</h2>
+                <p class="text-lg leading-relaxed" style="color: var(--color-text-secondary);">
 			We believe that repetitive, time-consuming tasks should not define your workday.
 			DESI was built to give teams the power of autonomous AI agents — intelligent systems
 			that plan, execute, and deliver results without constant supervision. Our mission is
@@ -42,10 +42,10 @@
 </section>
 
 <!-- Company Story -->
-<section class="py-16 px-6">
-	<div class="max-w-3xl mx-auto">
-		<h2 class="text-2xl font-bold mb-6" style="color: var(--color-text);">Our Story</h2>
-		<p class="mb-4" style="color: var(--color-text-secondary);">
+<section class="py-16 px-4 sm:px-6">
+        <div class="max-w-3xl mx-auto">
+                <h2 class="text-2xl font-bold mb-6" style="color: var(--color-text);">Our Story</h2>
+                <p class="mb-4" style="color: var(--color-text-secondary);">
 			DESI started with a simple frustration: too many hours wasted on tasks that
 			could be automated. Founded by a team of engineers and AI researchers, we set
 			out to build an agent platform that truly understands intent and delivers results.
@@ -59,9 +59,9 @@
 </section>
 
 <!-- Values using Accordion -->
-<section class="py-16 px-6" style="background-color: var(--color-bg-secondary);">
-	<div class="max-w-3xl mx-auto">
-		<h2 class="text-2xl font-bold mb-8" style="color: var(--color-text);">Our Principles</h2>
+<section class="py-16 px-4 sm:px-6" style="background-color: var(--color-bg-secondary);">
+        <div class="max-w-3xl mx-auto">
+                <h2 class="text-2xl font-bold mb-8" style="color: var(--color-text);">Our Principles</h2>
 		<Accordion
 			items={[
 				{ id: 'autonomy', title: 'Autonomy First', content: autonomyContent },

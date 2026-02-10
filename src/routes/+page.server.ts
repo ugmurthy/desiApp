@@ -2,7 +2,9 @@ import type { PageServerLoad, Actions } from './$types';
 import { redirect, fail } from '@sveltejs/kit';
 import { createApiClient } from '$lib/server/api';
 
-const VALID_STATUSES = ['pending', 'active', 'paused', 'completed', 'failed', 'cancelled'] as const;
+const API_STATUSES = ['pending',   'failed', 'success'] as const;
+type ApiDagStatus = (typeof API_STATUSES)[number];
+const VALID_STATUSES = [...API_STATUSES, 'success', 'pending', 'failed'] as const;
 type DagStatus = (typeof VALID_STATUSES)[number];
 
 function parseIntParam(value: string | null, fallback: number): number {
@@ -15,10 +17,10 @@ function parseStatus(value: string | null): DagStatus | undefined {
 	return (VALID_STATUSES as readonly string[]).includes(value) ? (value as DagStatus) : undefined;
 }
 
-function parseDate(value: string | null): string | undefined {
+function parseDate(value: string | null, endOfDay = false): string | undefined {
 	if (!value) return undefined;
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
-	return value;
+	return endOfDay ? `${value}T23:59:59Z` : `${value}T00:00:00Z`;
 }
 
 export const load: PageServerLoad = async ({ cookies, url }) => {
@@ -32,31 +34,44 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 	const limit = Math.min(Math.max(parseIntParam(sp.get('limit'), 20), 1), 100);
 	const offset = parseIntParam(sp.get('offset'), 0);
 	const status = parseStatus(sp.get('status'));
-	const createdAfter = parseDate(sp.get('createdAfter'));
-	const createdBefore = parseDate(sp.get('createdBefore'));
+	const rawCreatedAfter = sp.get('createdAfter');
+	const rawCreatedBefore = sp.get('createdBefore');
+	const createdAfter = parseDate(rawCreatedAfter);
+	const createdBefore = parseDate(rawCreatedBefore, true);
 
-	const query = { status, createdAfter, createdBefore, limit, offset };
+	const query = { status, createdAfter: rawCreatedAfter ?? undefined, createdBefore: rawCreatedBefore ?? undefined, limit, offset };
 
 	try {
 		const client = createApiClient(token);
-		const result = await client.dags.list({
-			status,
-			createdAfter,
-			createdBefore,
-			limit,
-			offset
-		});
+		const [result, agentsResult] = await Promise.all([
+			client.dags.list({
+				status: status as ApiDagStatus | undefined,
+				createdAfter,
+				createdBefore,
+				limit,
+				offset
+			}),
+			client.agents.list({ status: 'active' }).catch(() => ({ agents: [] }))
+		]);
 
 		const dags = Array.isArray(result.dags) ? result.dags : [];
-		const hasMore = typeof result.hasMore === 'boolean' ? result.hasMore : false;
+		console.log('status', status);
+		console.log('dags', dags);
 
-		return { plans: dags, hasMore, query, error: null };
+		const hasMore = typeof result.hasMore === 'boolean' ? result.hasMore : false;
+		const agents = Array.isArray(agentsResult.agents) ? agentsResult.agents : [];
+		const agentNames = agents
+			.map((a: { name?: string }) => a.name)
+			.filter((n: string | undefined): n is string => !!n);
+
+		return { plans: dags, hasMore, query, agentNames, error: null };
 	} catch (err: unknown) {
 		const error = err as { response?: { data?: { message?: string } } };
 		return {
 			plans: [],
 			hasMore: false,
 			query,
+			agentNames: [],
 			error: error.response?.data?.message || 'Failed to load plans'
 		};
 	}
@@ -96,15 +111,18 @@ export const actions: Actions = {
 
 			const status = (result as { status?: string }).status;
 
-			if (status === 'clarification_required') {
+			if (status === 'pending' || status === 'clarification_required') {
 				return {
-					status: 'clarification_required',
+					status: 'pending',
 					dagId: (result as { dagId?: string }).dagId,
 					clarificationQuery: (result as { clarificationQuery?: string }).clarificationQuery
 				};
 			}
 
-			return { status: 'success' };
+			return {
+				status: 'success',
+				executionId: (result as { executionId?: string }).executionId ?? null
+			};
 		} catch (err: unknown) {
 			const error = err as { response?: { data?: { message?: string } } };
 			return fail(500, {
@@ -142,7 +160,17 @@ export const actions: Actions = {
 
 		try {
 			const client = createApiClient(token);
-			await client.dags.create({ body });
+			const result = await client.dags.create({ body });
+			const status = (result as { status?: string }).status;
+
+			if (status === 'pending' || status === 'clarification_required') {
+				return {
+					status: 'pending',
+					dagId: (result as { dagId?: string }).dagId,
+					clarificationQuery: (result as { clarificationQuery?: string }).clarificationQuery
+				};
+			}
+
 			return { status: 'success' };
 		} catch (err: unknown) {
 			const error = err as { response?: { data?: { message?: string } } };
@@ -175,9 +203,9 @@ export const actions: Actions = {
 
 			const status = (result as { status?: string }).status;
 
-			if (status === 'clarification_required') {
+			if (status === 'pending' || status === 'clarification_required') {
 				return {
-					status: 'clarification_required',
+					status: 'pending',
 					dagId,
 					clarificationQuery: (result as { clarificationQuery?: string }).clarificationQuery
 				};
@@ -188,6 +216,46 @@ export const actions: Actions = {
 			const error = err as { response?: { data?: { message?: string } } };
 			return fail(500, {
 				error: error.response?.data?.message || 'Failed to submit clarification'
+			});
+		}
+	},
+
+	loadClarification: async ({ cookies, request }) => {
+		const token = cookies.get('auth_token');
+		if (!token) {
+			redirect(303, '/signin');
+		}
+
+		const formData = await request.formData();
+		const dagId = formData.get('dagId')?.toString()?.trim();
+
+		if (!dagId) {
+			return fail(400, { error: 'DAG ID is required' });
+		}
+
+		try {
+			const client = createApiClient(token);
+			const dagRow = await client.dags.getById({ id: dagId });
+			const status = dagRow.status ?? 'clarification_required';
+			const metadata = (dagRow as { metadata?: Record<string, unknown> }).metadata ?? {};
+			const result = (metadata as { result?: { clarification_query?: string; clarificationQuery?: string } })
+				.result;
+			const clarificationQuery = result?.clarification_query ?? result?.clarificationQuery ?? null;
+			const goalText = (metadata as { goalText?: string; goal?: { text?: string } }).goalText ??
+				(metadata as { goal?: { text?: string } }).goal?.text ??
+				null;
+
+			return {
+				mode: 'loadClarification',
+				status,
+				dagId,
+				clarificationQuery,
+				goalText
+			};
+		} catch (err: unknown) {
+			const error = err as { response?: { data?: { message?: string } } };
+			return fail(500, {
+				error: error.response?.data?.message || 'Failed to load clarification'
 			});
 		}
 	}

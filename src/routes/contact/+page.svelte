@@ -3,24 +3,24 @@
 	import ScrollAnimate from '$lib/components/ScrollAnimate.svelte';
 </script>
 
-<section class="px-6 py-20">
-	<div class="mx-auto max-w-2xl text-center">
-		<ScrollAnimate variant="fade-in">
-			<h1 class="text-4xl font-bold md:text-5xl" style="color: var(--color-text);">Get in Touch</h1>
-			<p class="mt-4 text-lg" style="color: var(--color-text-secondary);">
-				Have a question or want to learn more? We'd love to hear from you.
-			</p>
-		</ScrollAnimate>
-	</div>
+<section class="px-4 py-16 sm:px-6 sm:py-20">
+        <div class="mx-auto max-w-2xl text-center">
+                <ScrollAnimate variant="fade-in">
+                        <h1 class="text-3xl font-bold sm:text-4xl md:text-5xl" style="color: var(--color-text);">Get in Touch</h1>
+                        <p class="mt-4 text-base sm:text-lg" style="color: var(--color-text-secondary);">
+                                Have a question or want to learn more? We'd love to hear from you.
+                        </p>
+                </ScrollAnimate>
+        </div>
 </section>
 
-<section class="px-6 pb-20">
-	<div class="mx-auto max-w-2xl">
-		<ScrollAnimate variant="slide-up">
-			<div
-				class="rounded-lg p-8 text-center"
-				style="background-color: var(--color-bg-secondary); border: 1px solid var(--color-border);"
-			>
+<section class="px-4 pb-16 sm:px-6 sm:pb-20">
+        <div class="mx-auto max-w-2xl">
+                <ScrollAnimate variant="slide-up">
+                        <div
+                                class="rounded-lg p-6 sm:p-8 text-center"
+                                style="background-color: var(--color-bg-secondary); border: 1px solid var(--color-border);"
+                        >
 				<svg
 					class="mx-auto mb-4"
 					xmlns="http://www.w3.org/2000/svg"
@@ -45,12 +45,12 @@
 			</div>
 		</ScrollAnimate>
 
-		<ScrollAnimate variant="slide-up" delay={200}>
-			<div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-				<div
-					class="rounded-lg p-6"
-					style="background-color: var(--color-bg-secondary); border: 1px solid var(--color-border);"
-				>
+                <ScrollAnimate variant="slide-up" delay={200}>
+                        <div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+                                <div
+                                        class="rounded-lg p-6"
+                                        style="background-color: var(--color-bg-secondary); border: 1px solid var(--color-border);"
+                                >
 					<svg
 						class="mb-3"
 						xmlns="http://www.w3.org/2000/svg"

@@ -101,7 +101,9 @@ export function createPlanMetadata(dagDetails: Record<string, unknown> | null) {
 	);
 
 	const goalHtml = $derived.by(() => {
+		
 		const goal = metadata?.goalText;
+		
 		if (typeof goal !== 'string' || !goal) return '';
 		const raw = marked.parse(goal, { async: false }) as string;
 		return DOMPurify.sanitize(raw);

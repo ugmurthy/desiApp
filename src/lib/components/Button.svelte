@@ -21,13 +21,13 @@
 		children
 	}: Props = $props();
 
-	const sizeClasses = $derived(
-		size === 'sm'
-			? 'px-3 py-1.5 text-sm rounded-lg'
-			: size === 'lg'
-				? 'px-8 py-3.5 text-lg rounded-full'
-				: 'px-5 py-2.5 text-base rounded-xl'
-	);
+        const sizeClasses = $derived(
+                size === 'sm'
+                        ? 'px-3 py-2 text-sm rounded-lg'
+                        : size === 'lg'
+                                ? 'px-8 py-3.5 text-lg rounded-full'
+                                : 'px-5 py-2.5 text-base rounded-xl'
+        );
 </script>
 
 {#if href && !disabled}

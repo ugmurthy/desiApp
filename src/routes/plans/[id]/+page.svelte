@@ -7,7 +7,6 @@
 	import { toastStore } from '$lib/stores/toast';
 	import { createPlanMetadata, getStatusColor, type Plan } from '$lib/utils/plan-metadata.svelte';
 	import RealtimeEventsPanel from './RealtimeEventsPanel.svelte';
-	import PlanExecuteModal from './PlanExecuteModal.svelte';
 	import PlanDeleteModal from './PlanDeleteModal.svelte';
 
 	let { data, form } = $props();
@@ -22,7 +21,6 @@
 
 	let isExecuting = $state(false);
 	let showDeleteConfirm = $state(false);
-	let showExecuteModal = $state(false);
 	let dagDetailsOpen = $state(false);
 	let currentExecutionId = $state<string | null>(null);
 
@@ -38,7 +36,6 @@
 					variant: 'success',
 					title: `Plan executed${execId ? ` (ID: ${execId})` : ""}`,
 				});
-				showExecuteModal = false;
 				if (execId) {
 					currentExecutionId = execId;
 				}
@@ -60,11 +57,11 @@
 	});
 </script>
 
-<section class="mx-auto max-w-5xl px-6 py-8">
+<section class="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
   <!-- Back Button -->
   <a
     href="/"
-    class="mb-6 inline-flex items-center gap-2 text-sm font-medium transition-colors"
+    class="mb-5 inline-flex items-center gap-2 text-sm font-medium transition-colors"
     style="color: var(--color-text-secondary);"
   >
     <svg
@@ -103,8 +100,8 @@
     <div
       class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
     >
-      <div class="flex items-center gap-3">
-        <h1 class="text-2xl font-bold" style="color: var(--color-text);">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <h1 class="text-xl font-bold sm:text-2xl" style="color: var(--color-text);">
           {plan.dagTitle}
         </h1>
         <span
@@ -117,57 +114,48 @@
           {plan.dagStatus}
         </span>
       </div>
-      <div class="flex gap-2">
-        {#if isAdmin}
-          <button
-            onclick={() => { showExecuteModal = true; }}
-            class="rounded-lg px-4 py-2 text-sm font-medium"
-            style="background-color: var(--color-primary); color: #ffffff;"
-          >
-            Execute
-          </button>
-        {:else}
-          <form
-            method="POST"
-            action="?/execute"
-            use:enhance={() => {
-              isExecuting = true;
-              return async ({ update }) => {
-                isExecuting = false;
-                await update();
-              };
-            }}
-          >
-            <button
-              type="submit"
-              disabled={isExecuting}
-              class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
-              style="background-color: var(--color-primary); color: #ffffff;"
-            >
-              {#if isExecuting}
-                <svg
-                  class="mr-1 inline h-4 w-4 animate-spin"
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  ><circle
-                    class="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    stroke-width="4"
-                  ></circle><path
-                    class="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                  ></path></svg
-                >
-              {/if}
-              Execute
-            </button>
-          </form>
-        {/if}
+      <div class="flex flex-wrap gap-2">
+			<form
+				method="POST"
+				action="?/execute"
+          use:enhance={() => {
+            isExecuting = true;
+            return async ({ update }) => {
+              isExecuting = false;
+              await update();
+            };
+          }}
+        >
+          <input type="hidden" name="provider" value="openrouter" />
+				<button
+					type="submit"
+					disabled={isExecuting}
+					class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+					style="background-color: var(--color-primary); color: #ffffff;"
+				>
+					{#if isExecuting}
+              <svg
+                class="mr-1 inline h-4 w-4 animate-spin"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                ><circle
+                  class="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  stroke-width="4"
+                ></circle><path
+                  class="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                ></path></svg
+              >
+					{/if}
+					Execute
+				</button>
+			</form>
 
         {#if hasExecutions}
           <button
@@ -192,7 +180,7 @@
 
     <!-- Plan Details -->
     <div
-      class="mb-6 rounded-lg border p-5"
+      class="mb-6 rounded-lg border p-4 sm:p-5"
       style="border-color: var(--color-border); background-color: var(--color-bg);"
     >
       <h2
@@ -236,7 +224,7 @@
     <!-- Metadata Tabs -->
     {#if meta.metadata}
       <div
-        class="mb-6 rounded-lg border p-5"
+        class="mb-6 rounded-lg border p-4 sm:p-5"
         style="border-color: var(--color-border); background-color: var(--color-bg);"
       >
         <Tabs
@@ -303,7 +291,7 @@
 
     <!-- Execution History -->
     <div
-      class="rounded-lg border p-5"
+      class="rounded-lg border p-4 sm:p-5"
       style="border-color: var(--color-border); background-color: var(--color-bg);"
     >
       <h2
@@ -339,18 +327,18 @@
         <div class="space-y-2">
           {#each plan.executions as execution}
             <div
-              class="flex items-center justify-between rounded-lg border px-4 py-3"
+              class="flex flex-col gap-2 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
               style="border-color: var(--color-border);"
             >
               <span class="font-mono text-sm" style="color: var(--color-text);">
                 {execution.id}
               </span>
               <span
-                class="rounded-full px-3 py-1 text-xs font-medium capitalize"
+                class="self-start rounded-full px-3 py-1 text-xs font-medium capitalize sm:self-auto"
                 style="
-									background-color: {getStatusColor(execution.status).bg};
-									color: {getStatusColor(execution.status).text};
-								"
+                                                                        background-color: {getStatusColor(execution.status).bg};
+                                                                        color: {getStatusColor(execution.status).text};
+                                                                "
               >
                 {execution.status ?? "unknown"}
               </span>
@@ -834,11 +822,6 @@
     {/if}
   </div>
 {/snippet}
-
-<!-- Admin Execute Modal -->
-{#if isAdmin}
-  <PlanExecuteModal bind:open={showExecuteModal} />
-{/if}
 
 <!-- Delete Confirmation Modal -->
 <PlanDeleteModal bind:open={showDeleteConfirm} />

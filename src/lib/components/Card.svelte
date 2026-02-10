@@ -12,7 +12,7 @@
 </script>
 
 <div
-	class="card overflow-hidden rounded-lg border transition-all duration-300 ease-out hover:-translate-y-0.5"
+        class="card overflow-hidden rounded-lg border transition-all duration-300 ease-out sm:hover:-translate-y-0.5"
 >
 	{#if image}
 		<div class="aspect-video overflow-hidden">
@@ -26,14 +26,14 @@
 		</div>
 	{/if}
 
-	<div class="px-6 py-4">
-		{@render children()}
-	</div>
+        <div class="px-4 py-3 sm:px-6 sm:py-4">
+                {@render children()}
+        </div>
 
 	{#if footer}
-		<div class="border-t px-6 py-4" style="border-color: var(--color-border);">
-			{@render footer()}
-		</div>
+        <div class="border-t px-4 py-3 sm:px-6 sm:py-4" style="border-color: var(--color-border);">
+                {@render footer()}
+        </div>
 	{/if}
 </div>
 

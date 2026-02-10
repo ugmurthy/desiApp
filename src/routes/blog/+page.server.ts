@@ -31,10 +31,13 @@ export const load: PageServerLoad = async () => {
 			const raw = await readFile(filePath, 'utf-8');
 			const { data } = matter(raw);
 
+			const parsed = new Date(data.date);
+			const date = isNaN(parsed.getTime()) ? new Date(0).toISOString() : parsed.toISOString();
+
 			return {
 				slug: filename.replace(/\.md$/, ''),
 				title: data.title,
-				date: new Date(data.date).toISOString(),
+				date,
 				author: data.author,
 				excerpt: data.excerpt,
 				readTime: data.readTime

@@ -25,12 +25,34 @@
 		});
 	});
 
-	async function copyCode() {
-		await navigator.clipboard.writeText(code);
+	function markCopied() {
 		copied = true;
-		setTimeout(() => {
-			copied = false;
-		}, 2000);
+		setTimeout(() => { copied = false; }, 2000);
+	}
+
+	function copyCode() {
+		const blob = new Blob([code], { type: 'text/plain' });
+		const item = new ClipboardItem({ 'text/plain': blob });
+		navigator.clipboard.write([item]).then(markCopied).catch(() => {
+			navigator.clipboard.writeText(code).then(markCopied).catch(() => {
+				const textarea = document.createElement('textarea');
+				textarea.value = code;
+				textarea.setAttribute('readonly', '');
+				textarea.style.position = 'fixed';
+				textarea.style.left = '-9999px';
+				textarea.style.fontSize = '16px';
+				document.body.appendChild(textarea);
+				const range = document.createRange();
+				range.selectNodeContents(textarea);
+				const sel = window.getSelection();
+				sel?.removeAllRanges();
+				sel?.addRange(range);
+				textarea.setSelectionRange(0, code.length);
+				document.execCommand('copy');
+				document.body.removeChild(textarea);
+				markCopied();
+			});
+		});
 	}
 
 	const languageLabel = $derived(language.toUpperCase());

@@ -62,9 +62,34 @@
 				const encoded = btn.getAttribute('data-code');
 				if (!encoded) return;
 				const code = decodeURIComponent(encoded);
-				navigator.clipboard.writeText(code).then(() => {
+				const blob = new Blob([code], { type: 'text/plain' });
+				const item = new ClipboardItem({ 'text/plain': blob });
+				navigator.clipboard.write([item]).then(() => {
 					btn.textContent = 'Copied!';
 					setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+				}).catch(() => {
+					navigator.clipboard.writeText(code).then(() => {
+						btn.textContent = 'Copied!';
+						setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+					}).catch(() => {
+						const textarea = document.createElement('textarea');
+						textarea.value = code;
+						textarea.setAttribute('readonly', '');
+						textarea.style.position = 'fixed';
+						textarea.style.left = '-9999px';
+						textarea.style.fontSize = '16px';
+						document.body.appendChild(textarea);
+						const range = document.createRange();
+						range.selectNodeContents(textarea);
+						const sel = window.getSelection();
+						sel?.removeAllRanges();
+						sel?.addRange(range);
+						textarea.setSelectionRange(0, code.length);
+						document.execCommand('copy');
+						document.body.removeChild(textarea);
+						btn.textContent = 'Copied!';
+						setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+					});
 				});
 			});
 		}
@@ -76,7 +101,7 @@
 	<meta name="description" content={data.excerpt} />
 </svelte:head>
 
-<article bind:this={articleEl} class="mx-auto max-w-3xl px-6 py-16">
+<article bind:this={articleEl} class="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
 	<a
 		href="/blog"
 		class="mb-8 inline-flex items-center gap-2 text-sm font-medium transition-opacity hover:opacity-80"
@@ -88,11 +113,11 @@
 		Back to Blog
 	</a>
 
-	<header class="mb-12">
-		<h1 class="text-4xl font-extrabold leading-tight md:text-5xl" style="color: var(--color-text);">
-			{data.title}
-		</h1>
-		<div class="mt-4 flex flex-wrap items-center gap-4 text-sm" style="color: var(--color-text-secondary);">
+        <header class="mb-10 sm:mb-12">
+                <h1 class="text-3xl font-extrabold leading-tight sm:text-4xl md:text-5xl" style="color: var(--color-text);">
+                        {data.title}
+                </h1>
+                <div class="mt-4 flex flex-wrap items-center gap-3 text-sm" style="color: var(--color-text-secondary);">
 			<span>{data.author}</span>
 			<span>&middot;</span>
 			<time datetime={data.date}>{formattedDate}</time>

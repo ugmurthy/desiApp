@@ -20,17 +20,17 @@
 	<title>Sign Up | desiApp</title>
 </svelte:head>
 
-<section class="flex min-h-[calc(100vh-4rem)] items-center justify-center px-6 py-20">
-	<div class="w-full max-w-md">
-		<h1 class="mb-8 text-center text-3xl font-bold" style="color: var(--color-text);">
-			Create Account
-		</h1>
+<section class="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12 sm:px-6 sm:py-20">
+        <div class="w-full max-w-md">
+                <h1 class="mb-6 text-center text-2xl font-bold sm:mb-8 sm:text-3xl" style="color: var(--color-text);">
+                        Create Account
+                </h1>
 
 		{#if form?.success}
-			<div
-				class="rounded-lg p-6 text-center"
-				style="background-color: var(--color-bg-secondary); border: 1px solid var(--color-border);"
-			>
+                        <div
+                                class="rounded-lg p-6 text-center"
+                                style="background-color: var(--color-bg-secondary); border: 1px solid var(--color-border);"
+                        >
 				<svg
 					class="mx-auto mb-4"
 					xmlns="http://www.w3.org/2000/svg"
@@ -65,10 +65,10 @@
 				</p>
 			</div>
 		{:else}
-			<div
-				class="rounded-lg p-8"
-				style="background-color: var(--color-bg-secondary); border: 1px solid var(--color-border);"
-			>
+                        <div
+                                class="rounded-lg p-6 sm:p-8"
+                                style="background-color: var(--color-bg-secondary); border: 1px solid var(--color-border);"
+                        >
 				{#if form?.error}
 					<div
 						class="mb-6 rounded-lg px-4 py-3 text-sm"
@@ -89,9 +89,9 @@
 							type="text"
 							required
 							value={form?.name ?? ''}
-							class="w-full rounded-lg px-4 py-2.5 text-sm outline-none transition-colors"
-							style="background-color: var(--color-bg); border: 1px solid var(--color-border); color: var(--color-text);"
-						/>
+                                                class="h-11 w-full rounded-lg px-4 text-sm outline-none transition-colors"
+                                                style="background-color: var(--color-bg); border: 1px solid var(--color-border); color: var(--color-text);"
+                                        />
 					</div>
 
 					<div>
@@ -104,9 +104,9 @@
 							type="email"
 							required
 							value={form?.email ?? ''}
-							class="w-full rounded-lg px-4 py-2.5 text-sm outline-none transition-colors"
-							style="background-color: var(--color-bg); border: 1px solid var(--color-border); color: var(--color-text);"
-						/>
+                                                class="h-11 w-full rounded-lg px-4 text-sm outline-none transition-colors"
+                                                style="background-color: var(--color-bg); border: 1px solid var(--color-border); color: var(--color-text);"
+                                        />
 					</div>
 
 					<div>
@@ -120,9 +120,9 @@
 							required
 							minlength={8}
 							bind:value={password}
-							class="w-full rounded-lg px-4 py-2.5 text-sm outline-none transition-colors"
-							style="background-color: var(--color-bg); border: 1px solid var(--color-border); color: var(--color-text);"
-						/>
+                                                class="h-11 w-full rounded-lg px-4 text-sm outline-none transition-colors"
+                                                style="background-color: var(--color-bg); border: 1px solid var(--color-border); color: var(--color-text);"
+                                        />
 						{#if passwordTooShort}
 							<p class="mt-1 text-xs" style="color: #ef4444;">
 								Password must be at least 8 characters.
@@ -141,9 +141,9 @@
 							required
 							minlength={8}
 							bind:value={confirmPassword}
-							class="w-full rounded-lg px-4 py-2.5 text-sm outline-none transition-colors"
-							style="background-color: var(--color-bg); border: 1px solid var(--color-border); color: var(--color-text);"
-						/>
+                                                class="h-11 w-full rounded-lg px-4 text-sm outline-none transition-colors"
+                                                style="background-color: var(--color-bg); border: 1px solid var(--color-border); color: var(--color-text);"
+                                        />
 						{#if passwordMismatch}
 							<p class="mt-1 text-xs" style="color: #ef4444;">
 								Passwords do not match.

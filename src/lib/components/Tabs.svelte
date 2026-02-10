@@ -58,9 +58,9 @@
 </script>
 
 <div>
-	<div class="tab-list-wrapper" style="border-color: var(--color-border);">
-		<!-- svelte-ignore a11y_interactive_supports_focus -->
-		<div role="tablist" class="tab-list" onkeydown={handleKeydown}>
+        <div class="tab-list-wrapper no-scrollbar" style="border-color: var(--color-border);">
+                <!-- svelte-ignore a11y_interactive_supports_focus -->
+                <div role="tablist" class="tab-list" onkeydown={handleKeydown}>
 			{#each tabs as tab}
 				<button
 					bind:this={tabRefs[tab.id]}
@@ -98,15 +98,17 @@
 </div>
 
 <style>
-	.tab-list-wrapper {
-		border-bottom: 1px solid var(--color-border);
-	}
+        .tab-list-wrapper {
+                border-bottom: 1px solid var(--color-border);
+                overflow-x: auto;
+        }
 
-	.tab-list {
-		position: relative;
-		display: flex;
-		gap: 0;
-	}
+        .tab-list {
+                position: relative;
+                display: inline-flex;
+                gap: 0;
+                min-width: max-content;
+        }
 
 	.tab-button {
 		position: relative;

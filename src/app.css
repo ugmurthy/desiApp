@@ -67,5 +67,13 @@ body {
 
 .dark .code-block-wrapper .shiki,
 .dark .code-block-wrapper .shiki span {
-	color: var(--shiki-dark) !important;
+        color: var(--shiki-dark) !important;
+}
+
+.no-scrollbar {
+        scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+        display: none;
 }

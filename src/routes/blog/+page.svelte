@@ -20,16 +20,16 @@
 	});
 </script>
 
-<section class="px-6 py-24">
-	<div class="mx-auto max-w-7xl">
-		<ScrollAnimate variant="fade-in">
-			<h1 class="text-center text-4xl font-extrabold tracking-tight md:text-6xl" style="color: var(--color-text);">
-				Blog
-			</h1>
-			<p class="mx-auto mt-4 max-w-2xl text-center text-lg" style="color: var(--color-text-secondary);">
-				Insights, tutorials, and updates from the team.
-			</p>
-		</ScrollAnimate>
+<section class="px-4 py-16 sm:px-6 sm:py-24">
+        <div class="mx-auto max-w-7xl">
+                <ScrollAnimate variant="fade-in">
+                        <h1 class="text-center text-3xl font-extrabold tracking-tight sm:text-4xl md:text-6xl" style="color: var(--color-text);">
+                                Blog
+                        </h1>
+                        <p class="mx-auto mt-4 max-w-2xl text-center text-base sm:text-lg" style="color: var(--color-text-secondary);">
+                                Insights, tutorials, and updates from the team.
+                        </p>
+                </ScrollAnimate>
 
 		{#if !loaded}
 			<div class="mt-16 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
