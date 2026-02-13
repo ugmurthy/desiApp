@@ -2,7 +2,7 @@ import type { PageServerLoad, Actions } from './$types';
 import { redirect, fail } from '@sveltejs/kit';
 import { createApiClient } from '$lib/server/api';
 
-const API_STATUSES = ['pending',   'failed', 'success'] as const;
+const API_STATUSES = ['pending', 'failed', 'success'] as const;
 type ApiDagStatus = (typeof API_STATUSES)[number];
 const VALID_STATUSES = [...API_STATUSES, 'success', 'pending', 'failed'] as const;
 type DagStatus = (typeof VALID_STATUSES)[number];
@@ -111,13 +111,16 @@ export const actions: Actions = {
 
 			const status = (result as { status?: string }).status;
 
-			if (status === 'pending' || status === 'clarification_required') {
-				return {
-					status: 'pending',
-					dagId: (result as { dagId?: string }).dagId,
-					clarificationQuery: (result as { clarificationQuery?: string }).clarificationQuery
-				};
-			}
+                        if (status === 'pending' || status === 'clarification_needed') {
+                                return {
+                                        status: 'pending',
+                                        dagId: (result as { dagId?: string }).dagId,
+                                        clarificationQuery: (result as { clarificationQuery?: string }).clarificationQuery,
+                                        executionId: (result as { executionId?: string; id?: string }).executionId ??
+                                                (result as { id?: string }).id ??
+                                                null
+                                };
+                        }
 
 			return {
 				status: 'success',
@@ -163,7 +166,7 @@ export const actions: Actions = {
 			const result = await client.dags.create({ body });
 			const status = (result as { status?: string }).status;
 
-			if (status === 'pending' || status === 'clarification_required') {
+			if (status === 'pending' || status === 'clarification_needed') {
 				return {
 					status: 'pending',
 					dagId: (result as { dagId?: string }).dagId,
@@ -203,7 +206,7 @@ export const actions: Actions = {
 
 			const status = (result as { status?: string }).status;
 
-			if (status === 'pending' || status === 'clarification_required') {
+			if (status === 'pending' || status === 'clarification_needed') {
 				return {
 					status: 'pending',
 					dagId,
@@ -236,7 +239,7 @@ export const actions: Actions = {
 		try {
 			const client = createApiClient(token);
 			const dagRow = await client.dags.getById({ id: dagId });
-			const status = dagRow.status ?? 'clarification_required';
+			const status = dagRow.status ?? 'clarification_needed';
 			const metadata = (dagRow as { metadata?: Record<string, unknown> }).metadata ?? {};
 			const result = (metadata as { result?: { clarification_query?: string; clarificationQuery?: string } })
 				.result;

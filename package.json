@@ -12,23 +12,23 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
 	},
 	"devDependencies": {
-		"@sveltejs/adapter-auto": "^7.0.0",
-		"@sveltejs/kit": "^2.50.1",
+		"@sveltejs/adapter-auto": "^7.0.1",
+		"@sveltejs/kit": "^2.51.0",
 		"@sveltejs/vite-plugin-svelte": "^6.2.4",
 		"@tailwindcss/typography": "^0.5.19",
 		"@tailwindcss/vite": "^4.1.18",
-		"@types/node": "^25.2.1",
-		"svelte": "^5.48.2",
-		"svelte-check": "^4.3.5",
+		"@types/node": "^25.2.3",
+		"svelte": "^5.50.3",
+		"svelte-check": "^4.3.6",
 		"tailwindcss": "^4.1.18",
 		"typescript": "^5.9.3",
 		"vite": "^7.3.1"
 	},
 	"dependencies": {
-		"desiClient": "link:../desiBackend/desiClient",
+		"desiClient": "file:../desiBackend/desiClient",
 		"gray-matter": "^4.0.3",
 		"isomorphic-dompurify": "3.0.0-rc.2",
-		"marked": "^17.0.1",
+		"marked": "^17.0.2",
 		"mermaid": "^11.12.2",
 		"shiki": "^3.22.0"
 	}

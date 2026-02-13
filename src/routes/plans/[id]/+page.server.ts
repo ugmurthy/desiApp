@@ -80,5 +80,80 @@ export const actions: Actions = {
 				error: error.response?.data?.message || 'Failed to delete plan'
 			});
 		}
+	},
+
+	executionDetails: async ({ cookies, request }) => {
+		const token = cookies.get('auth_token');
+		if (!token) {
+			redirect(303, '/signin');
+		}
+
+		const formData = await request.formData();
+		const executionId = formData.get('executionId')?.toString();
+		if (!executionId) {
+			return fail(400, { error: 'Missing execution ID', executionAction: 'details' });
+		}
+
+		try {
+			const client = createApiClient(token);
+			const details = await client.executions.getById({ id: executionId });
+			return { executionAction: 'details', executionId, payload: details };
+		} catch (err: unknown) {
+			const error = err as { response?: { data?: { message?: string } } };
+			return fail(500, {
+				error: error.response?.data?.message || 'Failed to load execution details',
+				executionAction: 'details'
+			});
+		}
+	},
+
+	executionSteps: async ({ cookies, request }) => {
+		const token = cookies.get('auth_token');
+		if (!token) {
+			redirect(303, '/signin');
+		}
+
+		const formData = await request.formData();
+		const executionId = formData.get('executionId')?.toString();
+		if (!executionId) {
+			return fail(400, { error: 'Missing execution ID', executionAction: 'steps' });
+		}
+
+		try {
+			const client = createApiClient(token);
+			const details = await client.executions.getSubSteps({ id: executionId });
+			return { executionAction: 'steps', executionId, payload: details };
+		} catch (err: unknown) {
+			const error = err as { response?: { data?: { message?: string } } };
+			return fail(500, {
+				error: error.response?.data?.message || 'Failed to load execution steps',
+				executionAction: 'steps'
+			});
+		}
+	},
+
+	executionDelete: async ({ cookies, request }) => {
+		const token = cookies.get('auth_token');
+		if (!token) {
+			redirect(303, '/signin');
+		}
+
+		const formData = await request.formData();
+		const executionId = formData.get('executionId')?.toString();
+		if (!executionId) {
+			return fail(400, { error: 'Missing execution ID', executionAction: 'delete' });
+		}
+
+		try {
+			const client = createApiClient(token);
+			await client.executions.deleteById({ id: executionId });
+			return { executionAction: 'delete', executionId };
+		} catch (err: unknown) {
+			const error = err as { response?: { data?: { message?: string } } };
+			return fail(500, {
+				error: error.response?.data?.message || 'Failed to delete execution',
+				executionAction: 'delete'
+			});
+		}
 	}
 };

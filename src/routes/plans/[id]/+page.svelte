@@ -1,60 +1,317 @@
 <script lang="ts">
-	import { page } from '$app/state';
-	import { navigating } from '$app/stores';
-	import { enhance } from '$app/forms';
-	import { invalidateAll, goto } from '$app/navigation';
-	import { Skeleton, Tabs, MermaidDiagram } from '$lib/components';
-	import { toastStore } from '$lib/stores/toast';
-	import { createPlanMetadata, getStatusColor, type Plan } from '$lib/utils/plan-metadata.svelte';
-	import RealtimeEventsPanel from './RealtimeEventsPanel.svelte';
-	import PlanDeleteModal from './PlanDeleteModal.svelte';
+  import { page } from "$app/state";
+  import { navigating } from "$app/stores";
+  import { enhance } from "$app/forms";
+  import { invalidateAll, goto } from "$app/navigation";
+  import { Skeleton, Tabs, MermaidDiagram } from "$lib/components";
+  import { toastStore } from "$lib/stores/toast";
+  import {
+    createPlanMetadata,
+    getStatusColor,
+    renderMarkdown,
+    type Plan,
+  } from "$lib/utils/plan-metadata.svelte";
+  import RealtimeEventsPanel from "./RealtimeEventsPanel.svelte";
+  import PlanDeleteModal from "./PlanDeleteModal.svelte";
 
-	let { data, form } = $props();
+  let { data, form } = $props();
 
-	let plan = $derived(data.plan as Plan | null);
-	let dagDetails = $derived(data.dagDetails as Record<string, unknown> | null);
-	let error = $derived(data.error as string | null);
-	let isNavigating = $derived(!!$navigating);
+  let plan = $derived(data.plan as Plan | null);
+  let dagDetails = $derived(data.dagDetails as Record<string, unknown> | null);
+  let error = $derived(data.error as string | null);
+  let isNavigating = $derived(!!$navigating);
 
-	const user = $derived(page.data.user as { role: string } | null);
-	const isAdmin = $derived(user != null && user.role === 'admin');
+  const user = $derived(page.data.user as { role: string } | null);
+  const isAdmin = $derived(user != null && user.role === "admin");
 
-	let isExecuting = $state(false);
-	let showDeleteConfirm = $state(false);
-	let dagDetailsOpen = $state(false);
-	let currentExecutionId = $state<string | null>(null);
+  interface ExecutionStepView {
+    title: string;
+    status: string | null;
+    result: string | null;
+    details: Record<string, unknown> | null;
+    raw: string | null;
+    isRaw: boolean;
+  }
 
-	const hasExecutions = $derived((plan?.executions?.length ?? 0) > 0);
+  interface ExecutionView {
+    id: string;
+    mode: "details" | "steps";
+    html: string;
+    steps?: ExecutionStepView[];
+    stepsPayload?: Record<string, unknown> | null;
+  }
 
-	const meta = $derived.by(() => createPlanMetadata(dagDetails));
+  let isExecuting = $state(false);
+  let showDeleteConfirm = $state(false);
+  let dagDetailsOpen = $state(false);
+  let currentExecutionId = $state<string | null>(null);
+  let executionView = $state<ExecutionView | null>(null);
+  let executionViewKey = $state<string | null>(null);
+  let openStepIndex = $state<number | null>(null);
+  let executionLoading = $state<{
+    id: string;
+    mode: "details" | "steps" | "delete";
+  } | null>(null);
+  let executionError = $state<string | null>(null);
 
-	$effect(() => {
-		if (form && 'status' in form) {
-			if (form.status === 'executed') {
-				const execId = (form as { executionId?: string }).executionId;
-				toastStore.addToast({
-					variant: 'success',
-					title: `Plan executed${execId ? ` (ID: ${execId})` : ""}`,
-				});
-				if (execId) {
-					currentExecutionId = execId;
-				}
-				invalidateAll();
-			} else if (form.status === 'deleted') {
-				toastStore.addToast({
-					variant: 'success',
-					title: 'Plan deleted successfully',
-				});
-				goto('/');
-			}
-		}
-		if (form && 'error' in form) {
-			toastStore.addToast({
-				variant: 'error',
-				title: (form as { error?: string }).error ?? 'An error occurred',
-			});
-		}
-	});
+  const hasExecutions = $derived((plan?.executions?.length ?? 0) > 0);
+
+  const meta = $derived.by(() => createPlanMetadata(dagDetails));
+
+  const formatValueMarkdown = (value: unknown) => {
+    if (typeof value === "string") return value;
+    return `\n\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\`\n`;
+  };
+
+  const escapeHtml = (value: string) =>
+    value
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+
+  const formatExecutionDetails = (payload: Record<string, unknown>) => {
+    const result =
+      payload.result ??
+      payload.finalResult ??
+      payload.final_result ??
+      payload.output ??
+      payload.response;
+    const synthesisResult =
+      payload.synthesisResult ??
+      payload.synthesis_result ??
+      payload.synthesis ??
+      payload.synthesisPlan;
+    const synthesisContent =
+      synthesisResult != null
+        ? typeof synthesisResult === "string"
+          ? synthesisResult
+          : JSON.stringify(synthesisResult, null, 2)
+        : null;
+    const resultSection =
+      result != null
+        ? `### Final Result\n${formatValueMarkdown(result)}`
+        : "### Final Result\nNo final result returned.";
+    return {
+      markdown: [
+        "## Execution Details",
+        resultSection,
+        "### Raw Details",
+        formatValueMarkdown(payload),
+      ].join("\n\n"),
+      synthesisHtml: synthesisContent
+        ? `<details><summary>Synthesis Result</summary>${renderMarkdown(synthesisContent)}</details>`
+        : null,
+    };
+  };
+
+  const formatExecutionStepDetails = (details: Record<string, unknown>) => {
+    return Object.entries(details).map(([key, value]) => {
+      if (value == null) {
+        return { key, value: null, isJson: false };
+      }
+      if (typeof value === "string") {
+        return { key, value, isJson: false };
+      }
+      return { key, value: JSON.stringify(value, null, 2), isJson: true };
+    });
+  };
+
+  const formatExecutionSteps = (payload: Record<string, unknown>) => {
+    const rawSteps =
+      (payload.sub_steps as unknown[]) ??
+      (payload.subSteps as unknown[]) ??
+      (payload.steps as unknown[]);
+    if (!Array.isArray(rawSteps) || rawSteps.length === 0) {
+      return {
+        markdown: [
+          "## Execution Sub-steps",
+          "No sub-steps found.",
+          "### Raw Response",
+          formatValueMarkdown(payload),
+        ].join("\n\n"),
+        steps: [],
+      };
+    }
+
+    const steps = rawSteps.map((step, index) => {
+      if (!step || typeof step !== "object") {
+        return {
+          title: `Step ${index + 1}`,
+          status: null,
+          result: null,
+          details: null,
+          raw: typeof step === "string" ? step : JSON.stringify(step, null, 2),
+          isRaw: true,
+        } satisfies ExecutionStepView;
+      }
+      const record = step as Record<string, unknown>;
+      const title =
+        (record.description as string) ??
+        (record.stepDescription as string) ??
+        (record.summary as string) ??
+        (record.title as string) ??
+        (record.name as string) ??
+        (record.id as string) ??
+        `Step ${index + 1}`;
+      const status = (record.status as string) ?? null;
+      const result =
+        record.result ??
+        record.finalResult ??
+        record.final_result ??
+        record.output ??
+        record.response;
+      const details = { ...record } as Record<string, unknown>;
+      delete details.result;
+      delete details.finalResult;
+      delete details.final_result;
+      delete details.output;
+      delete details.response;
+      const resultValue =
+        result != null
+          ? typeof result === "string"
+            ? result
+            : JSON.stringify(result, null, 2)
+          : null;
+      return {
+        title,
+        status,
+        result: resultValue,
+        details: Object.keys(details).length > 0 ? details : null,
+        raw: null,
+        isRaw: false,
+      } satisfies ExecutionStepView;
+    });
+
+    const sections = steps.map((step) => {
+      const blocks = [`### ${step.title}`];
+      if (step.status) {
+        blocks.push(`Status: ${step.status}`);
+      }
+      if (step.isRaw && step.raw) {
+        blocks.push(formatValueMarkdown(step.raw));
+        return blocks.join("\n\n");
+      }
+      if (step.result != null) {
+        blocks.push(
+          `<details><summary>Result</summary><pre><code>${escapeHtml(step.result)}</code></pre></details>`,
+        );
+      }
+      if (step.details) {
+        blocks.push("#### Details");
+        blocks.push(formatValueMarkdown(step.details));
+      }
+      return blocks.join("\n\n");
+    });
+
+    return {
+      markdown: ["## Execution Sub-steps", ...sections].join("\n\n"),
+      steps,
+    };
+  };
+
+  const enhanceExecutionAction = (
+    id: string,
+    mode: "details" | "steps" | "delete",
+  ) => {
+    return () => {
+      executionLoading = { id, mode };
+      executionError = null;
+      return async ({ update }: { update: () => Promise<void> }) => {
+        await update();
+      };
+    };
+  };
+
+  $effect(() => {
+    const nextKey = executionView
+      ? `${executionView.id}:${executionView.mode}`
+      : null;
+    if (executionViewKey !== nextKey) {
+      executionViewKey = nextKey;
+      openStepIndex = null;
+    }
+  });
+
+  $effect(() => {
+    if (form && "status" in form) {
+      if (form.status === "executed") {
+        const execId = (form as { executionId?: string }).executionId;
+        toastStore.addToast({
+          variant: "success",
+          title: `Plan executed${execId ? ` (ID: ${execId})` : ""}`,
+        });
+        if (execId) {
+          currentExecutionId = execId;
+        }
+        invalidateAll();
+      } else if (form.status === "deleted") {
+        toastStore.addToast({
+          variant: "success",
+          title: "Plan deleted successfully",
+        });
+        goto("/");
+      }
+    }
+    if (form && "executionAction" in form) {
+      const actionForm = form as {
+        executionAction?: "details" | "steps" | "delete";
+        executionId?: string;
+        payload?: Record<string, unknown>;
+        error?: string;
+      };
+      executionLoading = null;
+      if (actionForm.executionAction === "delete") {
+        toastStore.addToast({
+          variant: "success",
+          title: "Execution deleted",
+        });
+        if (executionView?.id === actionForm.executionId) {
+          executionView = null;
+        }
+        invalidateAll();
+      } else if (
+        actionForm.executionAction === "details" ||
+        actionForm.executionAction === "steps"
+      ) {
+        const payload = actionForm.payload;
+        if (payload && actionForm.executionId) {
+          const detailsResult =
+            actionForm.executionAction === "details"
+              ? formatExecutionDetails(payload)
+              : null;
+          const stepsResult =
+            actionForm.executionAction === "steps"
+              ? formatExecutionSteps(payload)
+              : null;
+          const markdown = detailsResult
+            ? detailsResult.markdown
+            : (stepsResult?.markdown ?? "");
+          const synthesisHtml = detailsResult?.synthesisHtml ?? null;
+          executionView = {
+            id: actionForm.executionId,
+            mode: actionForm.executionAction,
+            html: `${renderMarkdown(markdown)}${synthesisHtml ?? ""}`,
+            steps: stepsResult?.steps,
+            stepsPayload: stepsResult ? payload : null,
+          };
+          executionError = null;
+        }
+      }
+    }
+    if (form && "error" in form) {
+      const errorMessage =
+        (form as { error?: string }).error ?? "An error occurred";
+      if (form && "executionAction" in form) {
+        executionError = errorMessage;
+      }
+      toastStore.addToast({
+        variant: "error",
+        title: errorMessage,
+      });
+    }
+  });
 </script>
 
 <section class="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
@@ -101,7 +358,10 @@
       class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <h1 class="text-xl font-bold sm:text-2xl" style="color: var(--color-text);">
+        <h1
+          class="text-xl font-bold sm:text-2xl"
+          style="color: var(--color-text);"
+        >
           {plan.dagTitle}
         </h1>
         <span
@@ -115,9 +375,9 @@
         </span>
       </div>
       <div class="flex flex-wrap gap-2">
-			<form
-				method="POST"
-				action="?/execute"
+        <form
+          method="POST"
+          action="?/execute"
           use:enhance={() => {
             isExecuting = true;
             return async ({ update }) => {
@@ -127,13 +387,13 @@
           }}
         >
           <input type="hidden" name="provider" value="openrouter" />
-				<button
-					type="submit"
-					disabled={isExecuting}
-					class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
-					style="background-color: var(--color-primary); color: #ffffff;"
-				>
-					{#if isExecuting}
+          <button
+            type="submit"
+            disabled={isExecuting}
+            class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+            style="background-color: var(--color-primary); color: #ffffff;"
+          >
+            {#if isExecuting}
               <svg
                 class="mr-1 inline h-4 w-4 animate-spin"
                 xmlns="http://www.w3.org/2000/svg"
@@ -152,10 +412,10 @@
                   d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
                 ></path></svg
               >
-					{/if}
-					Execute
-				</button>
-			</form>
+            {/if}
+            Execute
+          </button>
+        </form>
 
         {#if hasExecutions}
           <button
@@ -168,7 +428,9 @@
           </button>
         {:else}
           <button
-            onclick={() => { showDeleteConfirm = true; }}
+            onclick={() => {
+              showDeleteConfirm = true;
+            }}
             class="rounded-lg border px-4 py-2 text-sm font-medium"
             style="border-color: var(--color-border); color: #dc2626;"
           >
@@ -250,7 +512,9 @@
         style="border-color: var(--color-border); background-color: var(--color-bg);"
       >
         <button
-          onclick={() => { dagDetailsOpen = !dagDetailsOpen; }}
+          onclick={() => {
+            dagDetailsOpen = !dagDetailsOpen;
+          }}
           class="flex w-full items-center justify-between p-5 text-left"
         >
           <h2
@@ -270,7 +534,9 @@
             stroke-linecap="round"
             stroke-linejoin="round"
             class="transition-transform duration-200"
-            style="color: var(--color-text-secondary); transform: rotate({dagDetailsOpen ? '180deg' : '0deg'});"
+            style="color: var(--color-text-secondary); transform: rotate({dagDetailsOpen
+              ? '180deg'
+              : '0deg'});"
           >
             <polyline points="6 9 12 15 18 9" />
           </svg>
@@ -301,6 +567,164 @@
         Execution History
       </h2>
 
+      {#if executionView}
+        <div
+          class="mb-4 rounded-lg border p-4"
+          style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
+        >
+          <div
+            class="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div>
+              <p
+                class="text-xs font-semibold uppercase tracking-wide"
+                style="color: var(--color-text-secondary);"
+              >
+                Execution {executionView.mode === "details"
+                  ? "Details"
+                  : "Sub-steps"}
+              </p>
+              <p class="font-mono text-sm" style="color: var(--color-text);">
+                {executionView.id}
+              </p>
+            </div>
+            <button
+              type="button"
+              onclick={() => {
+                executionView = null;
+                executionError = null;
+              }}
+              class="rounded px-2 py-1 text-xs font-medium transition-colors"
+              style="color: var(--color-text-secondary);"
+            >
+              Clear
+            </button>
+          </div>
+          {#if executionError}
+            <p class="text-xs" style="color: #dc2626;">{executionError}</p>
+          {/if}
+          {#if executionView.mode === "steps" && executionView.steps && executionView.steps.length > 0}
+            <div class="space-y-3">
+              {#each executionView.steps as step, index}
+                <details
+                  class="rounded-lg border p-3"
+                  style="border-color: var(--color-border); background-color: var(--color-bg);"
+                  open={openStepIndex === index}
+                >
+                  <summary
+                    class="flex cursor-pointer items-center justify-between gap-2"
+                    onclick={(event) => {
+                      event.preventDefault();
+                      openStepIndex = openStepIndex === index ? null : index;
+                    }}
+                  >
+                    <span
+                      class="text-xs font-semibold"
+                      style="color: var(--color-text);"
+                    >
+                      {index + 1}. {step.title}
+                    </span>
+                    {#if step.status}
+                      <span
+                        class="rounded-full px-2 py-0.5 text-[10px] font-medium uppercase"
+                        style="
+                          background-color: {getStatusColor(step.status).bg};
+                          color: {getStatusColor(step.status).text};
+                        "
+                      >
+                        {step.status}
+                      </span>
+                    {/if}
+                  </summary>
+                  <div
+                    class="mt-2 space-y-2 text-xs"
+                    style="color: var(--color-text-secondary);"
+                  >
+                    {#if step.isRaw && step.raw}
+                      <pre
+                        class="overflow-x-auto rounded-md p-2 text-xs"
+                        style="background-color: var(--color-bg-secondary); color: var(--color-text);">{step.raw}</pre>
+                    {:else}
+                      {#if step.result}
+                        <div>
+                          <p
+                            class="text-[10px] font-semibold uppercase tracking-wide"
+                          >
+                            Result
+                          </p>
+                          <pre
+                            class="overflow-x-auto rounded-md p-2 text-xs"
+                            style="background-color: var(--color-bg-secondary); color: var(--color-text);">{step.result}</pre>
+                        </div>
+                      {/if}
+                      {#if step.details}
+                        <div>
+                          <p
+                            class="text-[10px] font-semibold uppercase tracking-wide"
+                          >
+                            Details
+                          </p>
+                          <dl class="space-y-1">
+                            {#each formatExecutionStepDetails(step.details) as detail}
+                              <div>
+                                <dt
+                                  class="text-[10px] font-medium uppercase"
+                                  style="color: var(--color-text-secondary);"
+                                >
+                                  {detail.key}
+                                </dt>
+                                <dd
+                                  class="text-xs"
+                                  style="color: var(--color-text);"
+                                >
+                                  {#if detail.value == null}
+                                    —
+                                  {:else if detail.isJson}
+                                    <pre
+                                      class="overflow-x-auto rounded-md p-2 text-xs"
+                                      style="background-color: var(--color-bg-secondary); color: var(--color-text);">{detail.value}</pre>
+                                  {:else}
+                                    {detail.value}
+                                  {/if}
+                                </dd>
+                              </div>
+                            {/each}
+                          </dl>
+                        </div>
+                      {/if}
+                    {/if}
+                  </div>
+                </details>
+              {/each}
+            </div>
+            {#if executionView.stepsPayload}
+              <details class="mt-3">
+                <summary
+                  class="cursor-pointer text-xs font-semibold"
+                  style="color: var(--color-text-secondary);"
+                >
+                  Raw steps payload
+                </summary>
+                <pre
+                  class="mt-2 overflow-x-auto rounded-md p-2 text-xs"
+                  style="background-color: var(--color-bg-secondary); color: var(--color-text);">{JSON.stringify(
+                    executionView.stepsPayload,
+                    null,
+                    2,
+                  )}</pre>
+              </details>
+            {/if}
+          {:else}
+            <div
+              class="prose dark:prose-invert max-w-none text-sm"
+              style="color: var(--color-text);"
+            >
+              {@html executionView.html}
+            </div>
+          {/if}
+        </div>
+      {/if}
+
       {#if plan.executions.length === 0}
         <div class="flex flex-col items-center justify-center py-10">
           <svg
@@ -330,18 +754,209 @@
               class="flex flex-col gap-2 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
               style="border-color: var(--color-border);"
             >
-              <span class="font-mono text-sm" style="color: var(--color-text);">
-                {execution.id}
-              </span>
-              <span
-                class="self-start rounded-full px-3 py-1 text-xs font-medium capitalize sm:self-auto"
-                style="
-                                                                        background-color: {getStatusColor(execution.status).bg};
-                                                                        color: {getStatusColor(execution.status).text};
-                                                                "
+              <div
+                class="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
               >
-                {execution.status ?? "unknown"}
-              </span>
+                <span
+                  class="font-mono text-sm"
+                  style="color: var(--color-text);"
+                >
+                  {execution.id}
+                </span>
+                <span
+                  class="self-start rounded-full px-3 py-1 text-xs font-medium capitalize sm:self-auto"
+                  style="
+                    background-color: {getStatusColor(execution.status).bg};
+                    color: {getStatusColor(execution.status).text};
+                  "
+                >
+                  {execution.status ?? "unknown"}
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <form
+                  method="POST"
+                  action="?/executionDetails"
+                  use:enhance={enhanceExecutionAction(execution.id, "details")}
+                >
+                  <input
+                    type="hidden"
+                    name="executionId"
+                    value={execution.id}
+                  />
+                  <button
+                    type="submit"
+                    class="rounded border p-2 text-xs font-medium transition-colors disabled:opacity-50"
+                    style="border-color: var(--color-border); color: var(--color-text-secondary);"
+                    title="View execution details"
+                    disabled={executionLoading?.id === execution.id &&
+                      executionLoading?.mode === "details"}
+                  >
+                    {#if executionLoading?.id === execution.id && executionLoading?.mode === "details"}
+                      <svg
+                        class="h-4 w-4 animate-spin"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          class="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          stroke-width="4"
+                        ></circle>
+                        <path
+                          class="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                        ></path>
+                      </svg>
+                    {:else}
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path
+                          d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"
+                        />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    {/if}
+                  </button>
+                </form>
+                <form
+                  method="POST"
+                  action="?/executionSteps"
+                  use:enhance={enhanceExecutionAction(execution.id, "steps")}
+                >
+                  <input
+                    type="hidden"
+                    name="executionId"
+                    value={execution.id}
+                  />
+                  <button
+                    type="submit"
+                    class="rounded border p-2 text-xs font-medium transition-colors disabled:opacity-50"
+                    style="border-color: var(--color-border); color: var(--color-text-secondary);"
+                    title="View execution sub-steps"
+                    disabled={executionLoading?.id === execution.id &&
+                      executionLoading?.mode === "steps"}
+                  >
+                    {#if executionLoading?.id === execution.id && executionLoading?.mode === "steps"}
+                      <svg
+                        class="h-4 w-4 animate-spin"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          class="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          stroke-width="4"
+                        ></circle>
+                        <path
+                          class="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                        ></path>
+                      </svg>
+                    {:else}
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M3 12h5" />
+                        <path d="M3 6h5" />
+                        <path d="M3 18h5" />
+                        <path d="M10 6h11" />
+                        <path d="M10 12h11" />
+                        <path d="M10 18h11" />
+                      </svg>
+                    {/if}
+                  </button>
+                </form>
+                <form
+                  method="POST"
+                  action="?/executionDelete"
+                  use:enhance={enhanceExecutionAction(execution.id, "delete")}
+                >
+                  <input
+                    type="hidden"
+                    name="executionId"
+                    value={execution.id}
+                  />
+                  <button
+                    type="submit"
+                    class="rounded border p-2 text-xs font-medium transition-colors disabled:opacity-50"
+                    style="border-color: rgba(239, 68, 68, 0.35); color: #dc2626;"
+                    title="Delete execution"
+                    disabled={executionLoading?.id === execution.id &&
+                      executionLoading?.mode === "delete"}
+                  >
+                    {#if executionLoading?.id === execution.id && executionLoading?.mode === "delete"}
+                      <svg
+                        class="h-4 w-4 animate-spin"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          class="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          stroke-width="4"
+                        ></circle>
+                        <path
+                          class="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                        ></path>
+                      </svg>
+                    {:else}
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M3 6h18" />
+                        <path d="M8 6V4h8v2" />
+                        <path
+                          d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"
+                        />
+                        <path d="M10 11v6" />
+                        <path d="M14 11v6" />
+                      </svg>
+                    {/if}
+                  </button>
+                </form>
+              </div>
             </div>
           {/each}
         </div>

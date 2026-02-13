@@ -190,7 +190,7 @@
         clarificationGoalText = "";
         clarificationResponse = "";
         formAction = "createExecute";
-        showComposer = false;
+        showComposer = !!execId;
         toastStore.addToast({
           variant: "success",
           title: wasClarifying
@@ -199,12 +199,24 @@
         });
         invalidateAll();
       } else if (form.status === "pending") {
-        clarificationDagId = (form as { dagId?: string }).dagId ?? null;
-        clarificationQuery =
-          (form as { clarificationQuery?: string }).clarificationQuery ?? null;
-        clarificationGoalText = "";
-        clarificationResponse = "";
-        showComposer = true;
+        const pendingForm = form as {
+          dagId?: string;
+          clarificationQuery?: string | null;
+          executionId?: string | null;
+        };
+        const execId = pendingForm.executionId ?? null;
+        if (execId) {
+          streamExecutionId = execId;
+        }
+        if (pendingForm.clarificationQuery) {
+          clarificationDagId = pendingForm.dagId ?? null;
+          clarificationQuery = pendingForm.clarificationQuery;
+          clarificationGoalText = "";
+          clarificationResponse = "";
+          showComposer = true;
+        } else {
+          showComposer = !!execId;
+        }
       }
     }
     if (form && "error" in form) {
@@ -348,7 +360,8 @@
   }
 
   function isPendingStatus(status?: string) {
-    return status?.toLowerCase() === "pending";
+    const normalized = status?.toLowerCase();
+    return normalized === "pending" || normalized === "clarification_needed";
   }
 
   function openClarification(planId: string) {

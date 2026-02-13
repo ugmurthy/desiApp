@@ -212,3 +212,8 @@ export function createPlanMetadata(dagDetails: Record<string, unknown> | null) {
 		get totalCost() { return totalCost; },
 	};
 }
+
+export function renderMarkdown(value: string): string {
+	const raw = marked.parse(value, { async: false }) as string;
+	return DOMPurify.sanitize(raw);
+}
