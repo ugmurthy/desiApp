@@ -35,10 +35,33 @@
 
   interface ExecutionView {
     id: string;
-    mode: "details" | "steps";
+    mode: "details" | "steps" | "artifacts" | "stats";
     html: string;
     steps?: ExecutionStepView[];
     stepsPayload?: Record<string, unknown> | null;
+    artifacts?: ExecutionArtifactView[];
+    statsPayload?: Record<string, unknown> | null;
+  }
+
+  interface ExecutionArtifactView {
+    path: string;
+    html: string;
+    error?: string | null;
+  }
+
+  interface ArtifactTab {
+    id: string;
+    label: string;
+    html: string;
+  }
+
+  interface ExecutionStatsView {
+    promptTokens?: number;
+    completionTokens?: number;
+    totalTokens?: number;
+    costUsd?: number;
+    executionId?: string;
+    raw: Record<string, unknown> | null;
   }
 
   let isExecuting = $state(false);
@@ -48,19 +71,33 @@
   let executionView = $state<ExecutionView | null>(null);
   let executionViewKey = $state<string | null>(null);
   let openStepIndex = $state<number | null>(null);
+  let artifactTabs = $state<ArtifactTab[]>([]);
+  let activeArtifactTabId = $state<string | null>(null);
+  let lastHandledActionKey = $state<string | null>(null);
+  let lastHandledStatusKey = $state<string | null>(null);
   let executionLoading = $state<{
     id: string;
-    mode: "details" | "steps" | "delete";
+    mode: "details" | "steps" | "artifacts" | "stats" | "delete";
   } | null>(null);
   let executionError = $state<string | null>(null);
+  let executionStats = $state<ExecutionStatsView | null>(null);
+  let artifactTabRefs = $state<Record<string, HTMLButtonElement>>({});
 
   const hasExecutions = $derived((plan?.executions?.length ?? 0) > 0);
 
   const meta = $derived.by(() => createPlanMetadata(dagDetails));
 
+  const safeJsonStringify = (value: unknown) => {
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch {
+      return '"[unserializable value]"';
+    }
+  };
+
   const formatValueMarkdown = (value: unknown) => {
     if (typeof value === "string") return value;
-    return `\n\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\`\n`;
+    return `\n\`\`\`json\n${safeJsonStringify(value)}\n\`\`\`\n`;
   };
 
   const escapeHtml = (value: string) =>
@@ -87,7 +124,7 @@
       synthesisResult != null
         ? typeof synthesisResult === "string"
           ? synthesisResult
-          : JSON.stringify(synthesisResult, null, 2)
+          : safeJsonStringify(synthesisResult)
         : null;
     const resultSection =
       result != null
@@ -114,7 +151,7 @@
       if (typeof value === "string") {
         return { key, value, isJson: false };
       }
-      return { key, value: JSON.stringify(value, null, 2), isJson: true };
+      return { key, value: safeJsonStringify(value), isJson: true };
     });
   };
 
@@ -142,7 +179,7 @@
           status: null,
           result: null,
           details: null,
-          raw: typeof step === "string" ? step : JSON.stringify(step, null, 2),
+          raw: typeof step === "string" ? step : safeJsonStringify(step),
           isRaw: true,
         } satisfies ExecutionStepView;
       }
@@ -172,7 +209,7 @@
         result != null
           ? typeof result === "string"
             ? result
-            : JSON.stringify(result, null, 2)
+            : safeJsonStringify(result)
           : null;
       return {
         title,
@@ -211,11 +248,146 @@
     };
   };
 
+  const extractArtifactPathsFromSteps = (
+    payload: Record<string, unknown> | null | undefined,
+  ) => {
+    if (!payload) return [] as string[];
+    const rawSteps =
+      (payload.sub_steps as unknown[]) ??
+      (payload.subSteps as unknown[]) ??
+      (payload.steps as unknown[]);
+    if (!Array.isArray(rawSteps)) return [] as string[];
+    const paths = rawSteps.flatMap((step) => {
+      if (!step || typeof step !== "object") return [] as string[];
+      const record = step as Record<string, unknown>;
+      const directPath =
+        (record.artifactPath as string) ??
+        (record.artifact_path as string) ??
+        (record.path as string) ??
+        null;
+      const directPaths =
+        (record.artifactPaths as string[]) ??
+        (record.artifact_paths as string[]) ??
+        null;
+      const artifacts = record.artifacts as
+        | { path?: string | null }[]
+        | null
+        | undefined;
+      const toolName =
+        (record.toolOrPromptName as string) ??
+        (record.tool_name as string) ??
+        null;
+      const toolParams = record.toolOrPromptParams as
+        | { path?: string | null }
+        | null
+        | undefined;
+      const toolPath =
+        toolName === "writeFile" || toolName === "readFile"
+          ? (toolParams?.path ?? null)
+          : null;
+      const fromArtifacts = Array.isArray(artifacts)
+        ? artifacts
+            .map((artifact) => artifact?.path)
+            .filter((path): path is string => typeof path === "string")
+        : [];
+      const fromDirectPaths = Array.isArray(directPaths)
+        ? directPaths.filter((path): path is string => typeof path === "string")
+        : [];
+      return [directPath, toolPath, ...fromDirectPaths, ...fromArtifacts].filter(
+        (path): path is string => typeof path === "string" && path.length > 0,
+      );
+    });
+    return Array.from(new Set(paths));
+  };
+
+  const normalizeArtifactTabId = (
+    path: string | null | undefined,
+    index: number,
+  ) => {
+    const sanitized = (typeof path === 'string' ? path : '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    return sanitized ? `artifact-${sanitized}` : `artifact-${index + 1}`;
+  };
+
+  const formatArtifactContent = (value: unknown) => {
+    if (value == null) return "";
+    if (typeof value === "string") return value;
+    return `\n\`\`\`json\n${safeJsonStringify(value)}\n\`\`\`\n`;
+  };
+
+  const buildArtifactTabs = (artifacts: ExecutionArtifactView[]) => {
+    return artifacts.map((artifact, index) => {
+      const label =
+        typeof artifact.path === 'string' && artifact.path.trim().length > 0
+          ? artifact.path
+          : `Artifact ${index + 1}`;
+      const html = artifact.error
+        ? renderMarkdown(`### Error\n${formatValueMarkdown(artifact.error)}`)
+        : artifact.html;
+
+      return {
+        id: normalizeArtifactTabId(label, index),
+        label,
+        html,
+      };
+    });
+  };
+
+  const parseNumber = (value: unknown) => {
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string") {
+      const parsed = Number.parseFloat(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+    return null;
+  };
+
+  const formatStatsDisplay = (payload: Record<string, unknown> | null) => {
+    if (!payload) return null;
+    const usage = payload.usage as Record<string, unknown> | null | undefined;
+    const promptTokens =
+      parseNumber(usage?.promptTokens) ??
+      parseNumber(usage?.prompt_tokens) ??
+      parseNumber(payload.promptTokens) ??
+      parseNumber(payload.prompt_tokens);
+    const completionTokens =
+      parseNumber(usage?.completionTokens) ??
+      parseNumber(usage?.completion_tokens) ??
+      parseNumber(payload.completionTokens) ??
+      parseNumber(payload.completion_tokens);
+    const totalTokens =
+      parseNumber(usage?.totalTokens) ??
+      parseNumber(usage?.total_tokens) ??
+      parseNumber(payload.totalTokens) ??
+      parseNumber(payload.total_tokens);
+    const costUsd =
+      parseNumber(payload.costUsd) ??
+      parseNumber(payload.cost_usd) ??
+      parseNumber(payload.total_cost) ??
+      parseNumber(payload.totalCost) ??
+      parseNumber(payload.cost);
+    const executionId =
+      (payload.executionId as string) ??
+      (payload.id as string) ??
+      undefined;
+    return {
+      promptTokens: promptTokens ?? undefined,
+      completionTokens: completionTokens ?? undefined,
+      totalTokens: totalTokens ?? undefined,
+      costUsd: costUsd ?? undefined,
+      executionId,
+      raw: payload,
+    } satisfies ExecutionStatsView;
+  };
+
   const enhanceExecutionAction = (
     id: string,
-    mode: "details" | "steps" | "delete",
+    mode: "details" | "steps" | "artifacts" | "stats" | "delete",
   ) => {
     return () => {
+      lastHandledActionKey = null;
       executionLoading = { id, mode };
       executionError = null;
       return async ({ update }: { update: () => Promise<void> }) => {
@@ -231,12 +403,68 @@
     if (executionViewKey !== nextKey) {
       executionViewKey = nextKey;
       openStepIndex = null;
+      if (!executionView) {
+        artifactTabs = [];
+        activeArtifactTabId = null;
+        executionStats = null;
+      }
     }
   });
 
   $effect(() => {
-    if (form && "status" in form) {
+    if (executionView?.mode === "artifacts") {
+      artifactTabs = buildArtifactTabs(executionView.artifacts ?? []);
+      const hasActive = artifactTabs.some((tab) => tab.id === activeArtifactTabId);
+      if (!hasActive) {
+        activeArtifactTabId = artifactTabs[0]?.id ?? null;
+      }
+    } else {
+      artifactTabs = [];
+      activeArtifactTabId = null;
+    }
+  });
+
+  $effect(() => {
+    if (executionView?.mode === "stats") {
+      executionStats = formatStatsDisplay(executionView.statsPayload ?? null);
+    } else {
+      executionStats = null;
+    }
+  });
+
+  const handleArtifactTabKeydown = (event: KeyboardEvent) => {
+    if (!artifactTabs.length) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const currentIndex = artifactTabs.findIndex(
+      (tab) => tab.id === activeArtifactTabId,
+    );
+    const startIndex = currentIndex >= 0 ? currentIndex : 0;
+    const offset = event.key === "ArrowRight" ? 1 : -1;
+    const nextIndex =
+      (startIndex + offset + artifactTabs.length) % artifactTabs.length;
+    activeArtifactTabId = artifactTabs[nextIndex].id;
+    artifactTabRefs[artifactTabs[nextIndex].id]?.focus();
+  };
+
+  $effect(() => {
+    if (!form) return;
+    const shouldHandleStatus = (() => {
+      if (!("status" in form)) return false;
+      const statusKey =
+        form.status === "executed"
+          ? `executed:${(form as { executionId?: string }).executionId ?? ""}`
+          : form.status === "deleted"
+            ? "deleted"
+            : `status:${String(form.status ?? "")}`;
+      if (statusKey === lastHandledStatusKey) return false;
+      lastHandledStatusKey = statusKey;
+      return true;
+    })();
+
+    if (shouldHandleStatus) {
       if (form.status === "executed") {
+        console.debug("[plan] execution status form", form);
         const execId = (form as { executionId?: string }).executionId;
         toastStore.addToast({
           variant: "success",
@@ -254,13 +482,26 @@
         goto("/");
       }
     }
+
     if (form && "executionAction" in form) {
       const actionForm = form as {
-        executionAction?: "details" | "steps" | "delete";
+        executionAction?: "details" | "steps" | "artifacts" | "stats" | "delete";
         executionId?: string;
         payload?: Record<string, unknown>;
+        artifacts?: {
+          path: string;
+          content?: unknown;
+          error?: string;
+        }[];
+        stepsPayload?: Record<string, unknown> | null;
         error?: string;
       };
+      const actionKey = actionForm.executionAction
+        ? `${actionForm.executionAction}:${actionForm.executionId ?? ""}`
+        : null;
+      if (actionKey && actionKey === lastHandledActionKey) return;
+      lastHandledActionKey = actionKey;
+      console.debug("[plan] execution form", form);
       executionLoading = null;
       if (actionForm.executionAction === "delete") {
         toastStore.addToast({
@@ -273,29 +514,89 @@
         invalidateAll();
       } else if (
         actionForm.executionAction === "details" ||
-        actionForm.executionAction === "steps"
+        actionForm.executionAction === "steps" ||
+        actionForm.executionAction === "artifacts" ||
+        actionForm.executionAction === "stats"
       ) {
         const payload = actionForm.payload;
-        if (payload && actionForm.executionId) {
+        if (actionForm.executionId) {
+          if (actionForm.executionAction === "artifacts") {
+            console.debug("[plan] artifacts form", form);
+            const stepsPayload = actionForm.stepsPayload ?? payload ?? null;
+            const artifactPaths = extractArtifactPathsFromSteps(stepsPayload);
+            console.debug("[plan] artifact paths from steps payload", {
+              executionId: actionForm.executionId,
+              artifactPaths,
+              stepsPayload,
+            });
+          }
           const detailsResult =
-            actionForm.executionAction === "details"
+            actionForm.executionAction === "details" && payload
               ? formatExecutionDetails(payload)
               : null;
           const stepsResult =
-            actionForm.executionAction === "steps"
+            actionForm.executionAction === "steps" && payload
               ? formatExecutionSteps(payload)
               : null;
+          const artifacts =
+            actionForm.executionAction === "artifacts"
+              ? (actionForm.artifacts ?? [])
+              : [];
+          const artifactView = artifacts.map((artifact, index) => {
+            const path =
+              typeof artifact.path === 'string' && artifact.path.trim().length > 0
+                ? artifact.path
+                : `artifact-${index + 1}`;
+            const markdown = artifact.error
+              ? `## Artifact ${path}\n\n${formatValueMarkdown(
+                  artifact.error,
+                )}`
+              : formatArtifactContent(artifact.content ?? "");
+            return {
+              path,
+              html: renderMarkdown(markdown),
+              error: artifact.error ?? null,
+            } satisfies ExecutionArtifactView;
+          });
+          console.debug("[plan] execution artifacts payload", {
+            executionId: actionForm.executionId,
+            artifacts,
+            artifactView,
+          });
           const markdown = detailsResult
             ? detailsResult.markdown
             : (stepsResult?.markdown ?? "");
           const synthesisHtml = detailsResult?.synthesisHtml ?? null;
+          const html = markdown
+            ? `${renderMarkdown(markdown)}${synthesisHtml ?? ""}`
+            : "";
           executionView = {
             id: actionForm.executionId,
             mode: actionForm.executionAction,
-            html: `${renderMarkdown(markdown)}${synthesisHtml ?? ""}`,
+            html,
             steps: stepsResult?.steps,
-            stepsPayload: stepsResult ? payload : null,
+            stepsPayload: stepsResult
+              ? payload
+              : actionForm.executionAction === "artifacts"
+                ? actionForm.stepsPayload
+                : null,
+            artifacts: artifactView,
+            statsPayload:
+              actionForm.executionAction === "stats" && payload ? payload : null,
           };
+          if (actionForm.executionAction === "artifacts") {
+            console.debug("[plan] artifact tabs built", {
+              executionId: actionForm.executionId,
+              artifactTabs: buildArtifactTabs(artifactView),
+            });
+          }
+          if (actionForm.executionAction === "stats") {
+            console.debug("[plan] execution stats", {
+              executionId: actionForm.executionId,
+              payload,
+              executionStats: formatStatsDisplay(payload ?? null),
+            });
+          }
           executionError = null;
         }
       }
@@ -545,10 +846,8 @@
           <div class="px-5 pb-5">
             <pre
               class="overflow-x-auto rounded-md p-4 text-xs leading-relaxed"
-              style="background-color: var(--color-surface, rgba(0,0,0,0.05)); color: var(--color-text);">{JSON.stringify(
+              style="background-color: var(--color-surface, rgba(0,0,0,0.05)); color: var(--color-text);">{safeJsonStringify(
                 dagDetails,
-                null,
-                2,
               )}</pre>
           </div>
         {/if}
@@ -582,7 +881,11 @@
               >
                 Execution {executionView.mode === "details"
                   ? "Details"
-                  : "Sub-steps"}
+                  : executionView.mode === "steps"
+                    ? "Sub-steps"
+                    : executionView.mode === "artifacts"
+                      ? "Artifacts"
+                      : "Stats"}
               </p>
               <p class="font-mono text-sm" style="color: var(--color-text);">
                 {executionView.id}
@@ -603,7 +906,174 @@
           {#if executionError}
             <p class="text-xs" style="color: #dc2626;">{executionError}</p>
           {/if}
-          {#if executionView.mode === "steps" && executionView.steps && executionView.steps.length > 0}
+          {#if executionView.mode === "artifacts"}
+            {#if executionView.artifacts && executionView.artifacts.length > 0}
+              <div>
+                <div
+                  class="no-scrollbar overflow-x-auto border-b"
+                  style="border-color: var(--color-border);"
+                >
+                  <div
+                    role="tablist"
+                    class="inline-flex min-w-max"
+                    tabindex="0"
+                    onkeydown={handleArtifactTabKeydown}
+                  >
+                    {#each artifactTabs as tab}
+                      <button
+                        bind:this={artifactTabRefs[tab.id]}
+                        role="tab"
+                        id="artifact-tab-{tab.id}"
+                        aria-selected={activeArtifactTabId === tab.id}
+                        aria-controls="artifact-panel-{tab.id}"
+                        tabindex={activeArtifactTabId === tab.id ? 0 : -1}
+                        class="px-4 py-3 text-sm font-medium transition-colors"
+                        style="color: {activeArtifactTabId === tab.id
+                          ? 'var(--color-primary)'
+                          : 'var(--color-text-secondary)'};"
+                        onclick={() => {
+                          activeArtifactTabId = tab.id;
+                        }}
+                      >
+                        {tab.label}
+                      </button>
+                    {/each}
+                  </div>
+                </div>
+                {#each artifactTabs as tab}
+                  {#if activeArtifactTabId === tab.id}
+                    <div
+                      role="tabpanel"
+                      id="artifact-panel-{tab.id}"
+                      aria-labelledby="artifact-tab-{tab.id}"
+                      class="pt-4"
+                    >
+                      <div
+                        class="prose dark:prose-invert max-w-none text-sm"
+                        style="color: var(--color-text);"
+                      >
+                        {@html tab.html}
+                      </div>
+                    </div>
+                  {/if}
+                {/each}
+              </div>
+            {:else}
+              <p class="text-xs italic" style="color: var(--color-text-secondary);">
+                No artifacts found for this execution.
+              </p>
+            {/if}
+          {:else if executionView.mode === "stats"}
+            {#if executionStats}
+              <div class="space-y-3">
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {#if executionStats.promptTokens != null}
+                    <div
+                      class="rounded-lg border p-3 text-center"
+                      style="border-color: var(--color-border); background-color: var(--color-bg);"
+                    >
+                      <p
+                        class="text-lg font-bold tabular-nums"
+                        style="color: var(--color-text);"
+                      >
+                        {executionStats.promptTokens.toLocaleString()}
+                      </p>
+                      <p
+                        class="text-xs"
+                        style="color: var(--color-text-secondary);"
+                      >
+                        Prompt Tokens
+                      </p>
+                    </div>
+                  {/if}
+                  {#if executionStats.completionTokens != null}
+                    <div
+                      class="rounded-lg border p-3 text-center"
+                      style="border-color: var(--color-border); background-color: var(--color-bg);"
+                    >
+                      <p
+                        class="text-lg font-bold tabular-nums"
+                        style="color: var(--color-text);"
+                      >
+                        {executionStats.completionTokens.toLocaleString()}
+                      </p>
+                      <p
+                        class="text-xs"
+                        style="color: var(--color-text-secondary);"
+                      >
+                        Completion Tokens
+                      </p>
+                    </div>
+                  {/if}
+                  {#if executionStats.totalTokens != null}
+                    <div
+                      class="rounded-lg border p-3 text-center"
+                      style="border-color: var(--color-border); background-color: var(--color-bg);"
+                    >
+                      <p
+                        class="text-lg font-bold tabular-nums"
+                        style="color: var(--color-text);"
+                      >
+                        {executionStats.totalTokens.toLocaleString()}
+                      </p>
+                      <p
+                        class="text-xs"
+                        style="color: var(--color-text-secondary);"
+                      >
+                        Total Tokens
+                      </p>
+                    </div>
+                  {/if}
+                  {#if executionStats.costUsd != null}
+                    <div
+                      class="rounded-lg border p-3 text-center"
+                      style="border-color: var(--color-border); background-color: var(--color-bg);"
+                    >
+                      <p
+                        class="text-lg font-bold tabular-nums"
+                        style="color: var(--color-primary);"
+                      >
+                        ${executionStats.costUsd.toFixed(4)}
+                      </p>
+                      <p
+                        class="text-xs"
+                        style="color: var(--color-text-secondary);"
+                      >
+                        Cost (USD)
+                      </p>
+                    </div>
+                  {/if}
+                </div>
+                {#if executionStats.executionId}
+                  <div
+                    class="rounded-lg border p-3 text-xs"
+                    style="border-color: var(--color-border); background-color: var(--color-bg);"
+                  >
+                    <p class="font-mono" style="color: var(--color-text);">
+                      Execution ID: {executionStats.executionId}
+                    </p>
+                  </div>
+                {/if}
+                <details>
+                  <summary
+                    class="cursor-pointer text-xs font-semibold"
+                    style="color: var(--color-text-secondary);"
+                  >
+                    Raw stats
+                  </summary>
+                  <pre
+                    class="mt-2 overflow-x-auto rounded-md p-2 text-xs"
+                    style="background-color: var(--color-bg-secondary); color: var(--color-text);">{safeJsonStringify(
+                      executionStats.raw,
+                    )}</pre>
+                </details>
+              </div>
+            {:else}
+              <p class="text-xs italic" style="color: var(--color-text-secondary);">
+                No stats available for this execution.
+              </p>
+            {/if}
+          {:else if executionView.mode === "steps" && executionView.steps && executionView.steps.length > 0}
             <div class="space-y-3">
               {#each executionView.steps as step, index}
                 <details
@@ -707,20 +1177,22 @@
                 </summary>
                 <pre
                   class="mt-2 overflow-x-auto rounded-md p-2 text-xs"
-                  style="background-color: var(--color-bg-secondary); color: var(--color-text);">{JSON.stringify(
+                  style="background-color: var(--color-bg-secondary); color: var(--color-text);">{safeJsonStringify(
                     executionView.stepsPayload,
-                    null,
-                    2,
                   )}</pre>
               </details>
             {/if}
-          {:else}
+          {:else if executionView.mode === "details"}
             <div
               class="prose dark:prose-invert max-w-none text-sm"
               style="color: var(--color-text);"
             >
               {@html executionView.html}
             </div>
+          {:else}
+            <p class="text-xs italic" style="color: var(--color-text-secondary);">
+              No execution data available.
+            </p>
           {/if}
         </div>
       {/if}
@@ -896,6 +1368,123 @@
                 </form>
                 <form
                   method="POST"
+                  action="?/executionArtifacts"
+                  use:enhance={enhanceExecutionAction(execution.id, "artifacts")}
+                >
+                  <input
+                    type="hidden"
+                    name="executionId"
+                    value={execution.id}
+                  />
+                  <button
+                    type="submit"
+                    class="rounded border p-2 text-xs font-medium transition-colors disabled:opacity-50"
+                    style="border-color: var(--color-border); color: var(--color-text-secondary);"
+                    title="View execution artifacts"
+                    disabled={executionLoading?.id === execution.id &&
+                      executionLoading?.mode === "artifacts"}
+                  >
+                    {#if executionLoading?.id === execution.id && executionLoading?.mode === "artifacts"}
+                      <svg
+                        class="h-4 w-4 animate-spin"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          class="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          stroke-width="4"
+                        ></circle>
+                        <path
+                          class="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                        ></path>
+                      </svg>
+                    {:else}
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <line x1="16" y1="13" x2="8" y2="13" />
+                        <line x1="16" y1="17" x2="8" y2="17" />
+                      </svg>
+                    {/if}
+                  </button>
+                </form>
+                <form
+                  method="POST"
+                  action="?/executionStats"
+                  use:enhance={enhanceExecutionAction(execution.id, "stats")}
+                >
+                  <input
+                    type="hidden"
+                    name="executionId"
+                    value={execution.id}
+                  />
+                  <button
+                    type="submit"
+                    class="rounded border p-2 text-xs font-medium transition-colors disabled:opacity-50"
+                    style="border-color: var(--color-border); color: var(--color-text-secondary);"
+                    title="View execution stats"
+                    disabled={executionLoading?.id === execution.id &&
+                      executionLoading?.mode === "stats"}
+                  >
+                    {#if executionLoading?.id === execution.id && executionLoading?.mode === "stats"}
+                      <svg
+                        class="h-4 w-4 animate-spin"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          class="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          stroke-width="4"
+                        ></circle>
+                        <path
+                          class="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                        ></path>
+                      </svg>
+                    {:else}
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <line x1="12" y1="20" x2="12" y2="10" />
+                        <line x1="18" y1="20" x2="18" y2="4" />
+                        <line x1="6" y1="20" x2="6" y2="14" />
+                      </svg>
+                    {/if}
+                  </button>
+                </form>
+                <form
+                  method="POST"
                   action="?/executionDelete"
                   use:enhance={enhanceExecutionAction(execution.id, "delete")}
                 >
@@ -1024,7 +1613,7 @@
               >
               <span class="ml-1 text-xs" style="color: var(--color-text);">
                 {typeof value === "object"
-                  ? JSON.stringify(value)
+                  ? safeJsonStringify(value)
                   : String(value)}
               </span>
             </div>
@@ -1088,7 +1677,7 @@
                       style="color: var(--color-text);"
                     >
                       {typeof value === "object"
-                        ? JSON.stringify(value)
+                        ? safeJsonStringify(value)
                         : String(value)}
                     </span>
                   </div>
@@ -1134,13 +1723,11 @@
             {meta.synthesisPlan}
           </p>
         {:else}
-          <pre
-            class="overflow-x-auto text-xs leading-relaxed"
-            style="color: var(--color-text);">{JSON.stringify(
-              meta.synthesisPlan,
-              null,
-              2,
-            )}</pre>
+            <pre
+              class="overflow-x-auto text-xs leading-relaxed"
+              style="color: var(--color-text);">{safeJsonStringify(
+                meta.synthesisPlan,
+              )}</pre>
         {/if}
       </div>
     {/if}
@@ -1214,12 +1801,8 @@
                       </p>
                     {/each}
                   </div>
-                {:else if typeof value === "object"}
-                  <pre class="overflow-x-auto">{JSON.stringify(
-                      value,
-                      null,
-                      2,
-                    )}</pre>
+                  {:else if typeof value === "object"}
+                    <pre class="overflow-x-auto">{safeJsonStringify(value)}</pre>
                 {:else}
                   {String(value)}
                 {/if}
@@ -1260,13 +1843,11 @@
             {meta.clarificationQuery}
           </p>
         {:else}
-          <pre
-            class="overflow-x-auto text-xs leading-relaxed"
-            style="color: var(--color-text);">{JSON.stringify(
-              meta.clarificationQuery,
-              null,
-              2,
-            )}</pre>
+            <pre
+              class="overflow-x-auto text-xs leading-relaxed"
+              style="color: var(--color-text);">{safeJsonStringify(
+                meta.clarificationQuery,
+              )}</pre>
         {/if}
       </div>
     {/if}
