@@ -19,7 +19,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 
 	try {
 		const client = createApiClient(token);
-		const summary = await client.costs.getSummary({ startDate, endDate });
+		const summary = await client.costs.getMySummary({ startDate, endDate });
 		return { summary, filters: { startDate: startDate ?? '', endDate: endDate ?? '' }, error: null };
 	} catch (err: unknown) {
 		const e = err as { response?: { data?: { message?: string } } };
