@@ -26,9 +26,9 @@ export const load: PageServerLoad = async ({ cookies, params }) => {
 			})
 		);
 
-		const executions = enriched.map((r, i) =>
-			r.status === 'fulfilled' ? r.value : rawExecutions[i]
-		);
+		const executions = enriched
+			.map((r, i) => r.status === 'fulfilled' ? r.value : rawExecutions[i])
+			.filter((exec) => exec.id);
 
 		return {
 			runId: params.id,

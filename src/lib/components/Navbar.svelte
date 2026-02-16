@@ -27,7 +27,7 @@
         style="background-color: var(--color-bg); border-color: var(--color-border);"
 >
         <div class="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:h-16 sm:px-6 lg:px-8">
-                <a href="/" class="text-lg font-bold sm:text-xl" style="color: var(--color-primary);">
+                <a href="/plans" class="text-lg font-bold sm:text-xl" style="color: var(--color-primary);">
                         desiApp
                 </a>
 

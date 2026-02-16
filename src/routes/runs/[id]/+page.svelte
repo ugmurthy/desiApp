@@ -274,7 +274,7 @@
 
 <section class="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
   <a
-    href="/"
+    href="/plans"
     class="mb-5 inline-flex items-center gap-2 text-sm font-medium transition-colors"
     style="color: var(--color-text-secondary);"
   >
@@ -353,7 +353,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each executions as exec (exec.id)}
+            {#each executions as exec, i (exec.id ?? i)}
               <tr
                 class="border-b"
                 style="border-color: var(--color-border);"
@@ -692,7 +692,7 @@
 
       <!-- Mobile cards -->
       <div class="mt-4 space-y-3 sm:hidden">
-        {#each executions as exec (exec.id)}
+        {#each executions as exec, i (exec.id ?? i)}
           <div
             class="rounded-lg border p-4"
             style="border-color: var(--color-border);"

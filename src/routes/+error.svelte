@@ -29,7 +29,7 @@
 		{page.error?.message || "The page you're looking for doesn't exist or has been moved."}
 	</p>
 
-	<Button href="/" size="lg">
+	<Button href="/plans" size="lg">
 		Return Home
 	</Button>
 </div>
