@@ -2,6 +2,7 @@
 	"name": "desiapp",
 	"private": true,
 	"version": "0.0.1",
+	"homepage": "https://github.com/ugmurthy/desiAgent#readme",
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",

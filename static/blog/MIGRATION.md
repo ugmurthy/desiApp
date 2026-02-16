@@ -28,6 +28,12 @@ readTime: 10
 - Helpers: `hasValueDeep`, `truncateVector`, `truncatePoint`, `stringToVector`, `validateNVPT`.
 - Notes: current file hard-codes environment-based server selection, a Koshatrace 2D derivative API, and a global `db.USER` config. These should become injectable options and typed configuration to reduce memory usage and make the SDK reusable.
 
+@TODO: review helpers - some are ineffient. - explore _lodaash module for `hasValueDeep` `stringToVector`
+@TODO: evaluate some of the candidates for extraction - some are ineffient some may not be needed based on the SDK use cases
+@TODO: evaluate local qdrant - without docker is this even possible? 
+@TODO: How about in memory quadrant? what is the memory footprint? How can we manage persistence?
+
+
 ### Preprocessing And Math
 
 - Reuse: SNV preprocessing in [app/utils/preprocess.server.js](file:///Users/ugmurthy/jsfibresense/app/utils/preprocess.server.js).
@@ -35,21 +41,33 @@ readTime: 10
 - Reuse: stats utilities in [app/utils/stats.server.js](file:///Users/ugmurthy/jsfibresense/app/utils/stats.server.js).
 - Notes: `simple-statistics` can be replaced with lightweight inlined math if needed for memory.
 
+@TODO evaluate the need for `simple-statistics`
+@TODO `aoi.js` may not be needed for the SDK
+@TODO optimise SNV preprocessing - it is inefficient 
+
 ### Prediction And ERP Integration
 
 - Reuse: prediction client in [app/utils/predict.server.js](file:///Users/ugmurthy/jsfibresense/app/utils/predict.server.js).
 - Reuse: ERP payload assembly in [app/utils/erp.server.js](file:///Users/ugmurthy/jsfibresense/app/utils/erp.server.js).
 - Notes: prediction and Koshatrace services remain local; keep configurable base URLs for future portability.
 
+@TODO: reconfirm/reshape ERP payload assembly and the `erp.server.js` from a batch transfer point of view
+
 ### Data Import Tools
 
 - Reuse: streaming import logic in [app/utils/js2points.server.js](file:///Users/ugmurthy/jsfibresense/app/utils/js2points.server.js).
 - Notes: JSONStream and streaming pipeline are aligned with constrained memory; keep this pattern for SD-card data ingestion.
 
+@TODO: this was needed for upload in the earlier version - may not be needed for the SDK
+@TODO: above has bearing on how references will be preloaded into qdrant db
+
 ### Device Data Helpers
 
 - Reuse: sensor correction logic in [app/utils/device.client.js](file:///Users/ugmurthy/jsfibresense/app/utils/device.client.js) for raw to actual reflectance conversion.
 - Notes: the rest of `serial.client.js` and `usb.client.js` are browser-only and should not be used in the Bun SDK.
+
+@TODO: This requires a rethink - how to handle device data in the SDK
+@TODO: C, RUST are alternative but complexity increases
 
 ### Web-Only Code (Not Reused)
 
@@ -64,16 +82,23 @@ readTime: 10
 - New: Type definitions for config, Qdrant connection, collection naming, device settings, prediction features.
 - Input source: `db.USER`, environment variables, and settings objects used in routes like [app/routes/vdb.upsert.jsx](file:///Users/ugmurthy/jsfibresense/app/routes/vdb.upsert.jsx).
 
+@TODO: Getting this right is key to success
+
 ### 2) `sdk/qdrant`
 
 - Extract a typed Qdrant client from [app/utils/qdrant.server.js](file:///Users/ugmurthy/jsfibresense/app/utils/qdrant.server.js).
 - Remove global mutable state (`db.USER`, `db.SERVER`), replace with a `createQdrantClient(config)` factory.
 - Add a small fetch wrapper that handles errors consistently and supports Bun.
 
+@TODO: Exploit factory approach
+@TODO: Decide on logging - this will be key to debugging - approach is from an agent and human perspective
+
 ### 3) `sdk/preprocess`
 
 - Move SNV and AOI logic to TS modules from [app/utils/preprocess.server.js](file:///Users/ugmurthy/jsfibresense/app/utils/preprocess.server.js) and [app/utils/aoi.js](file:///Users/ugmurthy/jsfibresense/app/utils/aoi.js).
 - Add types for `MeasurementVector`, `Segment`, `Range`.
+
+@TODO: Focus on SNV only
 
 ### 4) `sdk/prediction`
 
@@ -81,15 +106,22 @@ readTime: 10
 - Add request/response types and a configurable base URL.
 - Optional feature flag for offline mode.
 
+@TODO: Good idea - explore - local, local.inmemory option and if Pi can manage with limited ram!
+
 ### 5) `sdk/erp`
 
 - Extract ERP assembly/sending from [app/utils/erp.server.js](file:///Users/ugmurthy/jsfibresense/app/utils/erp.server.js).
 - Make headers an explicit parameter so the SDK can be used without cookies or server session state.
 
+@TODO: this will be a batch process, tracking needed : whats sent, whats not etc
+
+
 ### 6) `sdk/ingest`
 
 - Convert [app/utils/js2points.server.js](file:///Users/ugmurthy/jsfibresense/app/utils/js2points.server.js) into a streaming importer.
 - Ensure it supports Bun streams and batches.
+
+@TODO: Ignore
 
 ### 7) `sdk/measurements`
 
@@ -101,10 +133,16 @@ readTime: 10
 - `filterMaterials`: derived from [app/routes/api.filtermaterial.jsx](file:///Users/ugmurthy/jsfibresense/app/routes/api.filtermaterial.jsx).
 - `materialPairs`: derived from [app/routes/api.materialpairs.jsx](file:///Users/ugmurthy/jsfibresense/app/routes/api.materialpairs.jsx).
 
+@TODO: core of the system: testing rigour needed
+@TODO: review last 3 methods - may not be needed.
+
+
 ### 8) `sdk/device`
 
 - `createDeviceCollection`, `addDevice`, `fetchDeviceCalibration` based on [app/routes/vdb.device-add.jsx](file:///Users/ugmurthy/jsfibresense/app/routes/vdb.device-add.jsx) and [app/routes/vdb.device.jsx](file:///Users/ugmurthy/jsfibresense/app/routes/vdb.device.jsx).
 - Use the shared `stringToVector` helper from the Qdrant module.
+
+@TODO: review - I don't recall what this was for? and if it was and experimental API - investigate
 
 ## Migration Path
 
@@ -120,6 +158,11 @@ readTime: 10
 - Build minimal tests for Qdrant interactions (create collection, add, search, delete).
 - Validate with a local Qdrant instance and small sample vectors.
 
+
+@TODO: Basic Qdrant setup, factory function
+@TODO: Configuration and environment variables
+
+
 ### Phase 3: Measurement Pipeline
 
 - Port preprocessing (`SNV`, AOI) to `sdk/preprocess`.
@@ -130,6 +173,10 @@ readTime: 10
 - Upsert vector + 2D vector + optional L2 processing.
 - Search against reference and assemble prediction results.
 - ERP assembly and optional submission.
+
+@TODO: Do Phase 4 and then 3
+@TODO: core of the system 
+@TODO: Explore serial port solution before progressing with SDK - this will make or break the project.
 
 ### Phase 4: Device And Ingest
 
@@ -250,6 +297,3 @@ for await (const chunk of proc.stdout) {
 - Browser-only serial/USB workflows.
 - Any usage of global mutable configuration or `process.env` inside core SDK methods.
 
-## Open Questions
-
-- What is the expected maximum vector size and batch size on the Pi?
