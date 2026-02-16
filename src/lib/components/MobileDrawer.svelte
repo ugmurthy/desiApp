@@ -119,7 +119,6 @@
                                         <form method="POST" action="/signout" use:enhance>
                                                 <button
                                                         type="submit"
-                                                        onclick={close}
                                                         class="w-full rounded-lg px-3 py-3 text-left text-base font-medium transition-colors duration-200"
                                                         style="color: var(--color-text-secondary);"
                                                 >

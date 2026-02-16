@@ -41,17 +41,24 @@
   );
   const pageError = $derived((data as { error: string | null }).error);
 
+  interface ArtifactView {
+    path: string;
+    content: string | null;
+  }
+
   let activePanel = $state<{
     id: string;
-    mode: "result" | "subSteps";
+    mode: "result" | "subSteps" | "files";
   } | null>(null);
   let panelHtml = $state<string | null>(null);
   let subSteps = $state<ExecutionStepView[]>([]);
   let subStepsRawPayload = $state<Record<string, unknown> | null>(null);
   let openStepIndex = $state<number | null>(null);
+  let artifacts = $state<ArtifactView[]>([]);
+  let openArtifactIndex = $state<number | null>(null);
   let actionLoading = $state<{
     id: string;
-    mode: "result" | "subSteps" | "delete";
+    mode: "result" | "subSteps" | "files" | "delete";
   } | null>(null);
   let lastHandledActionKey = $state<string | null>(null);
 
@@ -192,7 +199,7 @@
 
   const enhanceAction = (
     id: string,
-    mode: "result" | "subSteps" | "delete",
+    mode: "result" | "subSteps" | "files" | "delete",
   ) => {
     return () => {
       lastHandledActionKey = null;
@@ -209,6 +216,7 @@
       executionAction?: string;
       executionId?: string;
       payload?: Record<string, unknown>;
+      artifacts?: ArtifactView[];
       error?: string;
     };
     if (!actionForm.executionAction) return;
@@ -234,6 +242,8 @@
         subSteps = [];
         subStepsRawPayload = null;
         openStepIndex = null;
+        artifacts = [];
+        openArtifactIndex = null;
         activePanel = { id: actionForm.executionId, mode: "result" };
       }
     } else if (
@@ -246,8 +256,21 @@
         subStepsRawPayload = payload;
         panelHtml = null;
         openStepIndex = null;
+        artifacts = [];
+        openArtifactIndex = null;
         activePanel = { id: actionForm.executionId, mode: "subSteps" };
       }
+    } else if (
+      actionForm.executionAction === "viewFiles" &&
+      actionForm.executionId
+    ) {
+      artifacts = actionForm.artifacts ?? [];
+      openArtifactIndex = null;
+      panelHtml = null;
+      subSteps = [];
+      subStepsRawPayload = null;
+      openStepIndex = null;
+      activePanel = { id: actionForm.executionId, mode: "files" };
     } else if (
       actionForm.executionAction === "delete" &&
       actionForm.executionId
@@ -258,6 +281,8 @@
         panelHtml = null;
         subSteps = [];
         subStepsRawPayload = null;
+        artifacts = [];
+        openArtifactIndex = null;
       }
       invalidateAll();
     }
@@ -269,6 +294,8 @@
     subSteps = [];
     subStepsRawPayload = null;
     openStepIndex = null;
+    artifacts = [];
+    openArtifactIndex = null;
   };
 </script>
 
@@ -481,6 +508,41 @@
                         {/if}
                       </button>
                     </form>
+                    <!-- View Files -->
+                    <form
+                      method="POST"
+                      action="?/viewFiles"
+                      use:enhance={enhanceAction(exec.id, "files")}
+                    >
+                      <input
+                        type="hidden"
+                        name="executionId"
+                        value={exec.id}
+                      />
+                      <button
+                        type="submit"
+                        class="rounded border p-1.5 transition-colors disabled:opacity-50"
+                        style="border-color: var(--color-border); color: var(--color-text-secondary);"
+                        title="View files"
+                        disabled={actionLoading?.id === exec.id &&
+                          actionLoading?.mode === "files"}
+                      >
+                        {#if actionLoading?.id === exec.id && actionLoading?.mode === "files"}
+                          <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                          </svg>
+                        {:else}
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                            <polyline points="14 2 14 8 20 8" />
+                            <line x1="16" y1="13" x2="8" y2="13" />
+                            <line x1="16" y1="17" x2="8" y2="17" />
+                            <polyline points="10 9 9 9 8 9" />
+                          </svg>
+                        {/if}
+                      </button>
+                    </form>
                     <!-- Delete -->
                     <form
                       method="POST"
@@ -531,7 +593,9 @@
                         >
                           {activePanel.mode === "result"
                             ? "Execution Result"
-                            : "Sub-Steps"}
+                            : activePanel.mode === "subSteps"
+                              ? "Sub-Steps"
+                              : "Files"}
                           <span
                             class="ml-2 font-mono text-xs font-normal"
                             style="color: var(--color-text-secondary);"
@@ -680,6 +744,60 @@
                             </details>
                           {/if}
                         {/if}
+                      {:else if activePanel.mode === "files"}
+                        {#if artifacts.length === 0}
+                          <p
+                            class="text-xs italic"
+                            style="color: var(--color-text-secondary);"
+                          >
+                            No artifacts found for this execution.
+                          </p>
+                        {:else}
+                          <div class="space-y-2">
+                            {#each artifacts as artifact, index}
+                              <details
+                                class="rounded-lg border p-3"
+                                style="border-color: var(--color-border); background-color: var(--color-bg);"
+                                open={openArtifactIndex === index}
+                              >
+                                <summary
+                                  class="flex cursor-pointer items-center gap-2"
+                                  onclick={(event) => {
+                                    event.preventDefault();
+                                    openArtifactIndex =
+                                      openArtifactIndex === index ? null : index;
+                                  }}
+                                >
+                                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
+                                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                                    <polyline points="14 2 14 8 20 8" />
+                                  </svg>
+                                  <span
+                                    class="text-xs font-semibold font-mono"
+                                    style="color: var(--color-text);"
+                                  >
+                                    {artifact.path}
+                                  </span>
+                                </summary>
+                                <div
+                                  class="mt-2 text-xs"
+                                  style="color: var(--color-text-secondary);"
+                                >
+                                  {#if artifact.content != null}
+                                    <div
+                                      class="prose dark:prose-invert max-w-none text-sm"
+                                      style="color: var(--color-text);"
+                                    >
+                                      {@html renderMarkdown(artifact.content)}
+                                    </div>
+                                  {:else}
+                                    <p class="italic">Failed to load artifact content.</p>
+                                  {/if}
+                                </div>
+                              </details>
+                            {/each}
+                          </div>
+                        {/if}
                       {/if}
                     </div>
                   </td>
@@ -818,6 +936,36 @@
               </form>
               <form
                 method="POST"
+                action="?/viewFiles"
+                use:enhance={enhanceAction(exec.id, "files")}
+              >
+                <input type="hidden" name="executionId" value={exec.id} />
+                <button
+                  type="submit"
+                  class="rounded border p-1.5 transition-colors disabled:opacity-50"
+                  style="border-color: var(--color-border); color: var(--color-text-secondary);"
+                  title="View files"
+                  disabled={actionLoading?.id === exec.id &&
+                    actionLoading?.mode === "files"}
+                >
+                  {#if actionLoading?.id === exec.id && actionLoading?.mode === "files"}
+                    <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    </svg>
+                  {:else}
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                      <line x1="16" y1="13" x2="8" y2="13" />
+                      <line x1="16" y1="17" x2="8" y2="17" />
+                      <polyline points="10 9 9 9 8 9" />
+                    </svg>
+                  {/if}
+                </button>
+              </form>
+              <form
+                method="POST"
                 action="?/executionDelete"
                 use:enhance={enhanceAction(exec.id, "delete")}
               >
@@ -858,7 +1006,9 @@
                   >
                     {activePanel.mode === "result"
                       ? "Execution Result"
-                      : "Sub-Steps"}
+                      : activePanel.mode === "subSteps"
+                        ? "Sub-Steps"
+                        : "Files"}
                   </h3>
                   <button
                     onclick={closePanel}
@@ -1000,6 +1150,60 @@
                         >{safeJsonStringify(subStepsRawPayload)}</pre>
                       </details>
                     {/if}
+                  {/if}
+                {:else if activePanel.mode === "files"}
+                  {#if artifacts.length === 0}
+                    <p
+                      class="text-xs italic"
+                      style="color: var(--color-text-secondary);"
+                    >
+                      No artifacts found for this execution.
+                    </p>
+                  {:else}
+                    <div class="space-y-2">
+                      {#each artifacts as artifact, index}
+                        <details
+                          class="rounded-lg border p-3"
+                          style="border-color: var(--color-border); background-color: var(--color-bg);"
+                          open={openArtifactIndex === index}
+                        >
+                          <summary
+                            class="flex cursor-pointer items-center gap-2"
+                            onclick={(event) => {
+                              event.preventDefault();
+                              openArtifactIndex =
+                                openArtifactIndex === index ? null : index;
+                            }}
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
+                              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                              <polyline points="14 2 14 8 20 8" />
+                            </svg>
+                            <span
+                              class="text-xs font-semibold font-mono"
+                              style="color: var(--color-text);"
+                            >
+                              {artifact.path}
+                            </span>
+                          </summary>
+                          <div
+                            class="mt-2 text-xs"
+                            style="color: var(--color-text-secondary);"
+                          >
+                            {#if artifact.content != null}
+                              <div
+                                class="prose dark:prose-invert max-w-none text-sm"
+                                style="color: var(--color-text);"
+                              >
+                                {@html renderMarkdown(artifact.content)}
+                              </div>
+                            {:else}
+                              <p class="italic">Failed to load artifact content.</p>
+                            {/if}
+                          </div>
+                        </details>
+                      {/each}
+                    </div>
                   {/if}
                 {/if}
               </div>

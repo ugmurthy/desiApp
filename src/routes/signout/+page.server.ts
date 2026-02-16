@@ -24,6 +24,6 @@ export const actions: Actions = {
 			maxAge: 0
 		});
 
-		redirect(303, '/plans');
+		redirect(303, '/');
 	}
 };

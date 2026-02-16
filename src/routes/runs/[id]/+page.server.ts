@@ -96,6 +96,54 @@ export const actions: Actions = {
 		}
 	},
 
+	viewFiles: async ({ cookies, request }) => {
+		const token = cookies.get('auth_token');
+		if (!token) {
+			redirect(303, '/signin');
+		}
+
+		const formData = await request.formData();
+		const executionId = formData.get('executionId')?.toString();
+		if (!executionId) {
+			return fail(400, { error: 'Missing execution ID', executionAction: 'viewFiles' as const });
+		}
+
+		try {
+			const client = createApiClient(token);
+			const payload = await client.executions.getSubSteps({ id: executionId }) as { subSteps?: unknown[]; sub_steps?: unknown[] };
+			const rawSteps = (payload.subSteps ?? payload.sub_steps ?? []) as Record<string, unknown>[];
+			const filePaths = rawSteps
+				.filter((s) => s.toolOrPromptName === 'writeFile' || s.toolOrPromptName === 'readFile')
+				.map((s) => (s.toolOrPromptParams as Record<string, unknown>)?.path as string)
+				.filter(Boolean);
+
+			const uniquePaths = [...new Set(filePaths)];
+
+			if (uniquePaths.length === 0) {
+				return { executionAction: 'viewFiles' as const, executionId, artifacts: [] };
+			}
+
+			const artifacts = await Promise.allSettled(
+				uniquePaths.map(async (path) => {
+					const result = await client.artifacts({ path });
+					return { path, content: (result as { artifact?: { content?: string } }).artifact?.content ?? null };
+				})
+			);
+
+			const resolved = artifacts.map((r, i) =>
+				r.status === 'fulfilled' ? r.value : { path: uniquePaths[i], content: null }
+			);
+
+			return { executionAction: 'viewFiles' as const, executionId, artifacts: resolved };
+		} catch (err: unknown) {
+			const error = err as { response?: { data?: { message?: string } } };
+			return fail(500, {
+				error: error.response?.data?.message || 'Failed to load execution files',
+				executionAction: 'viewFiles' as const
+			});
+		}
+	},
+
 	executionDelete: async ({ cookies, request }) => {
 		const token = cookies.get('auth_token');
 		if (!token) {
