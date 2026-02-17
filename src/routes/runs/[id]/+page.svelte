@@ -36,6 +36,7 @@
   }
 
   const runId = $derived((data as { runId: string }).runId);
+  const dagTitle = $derived((data as { dagTitle: string }).dagTitle);
   const executions = $derived(
     ((data as { executions: unknown }).executions ?? []) as EnrichedExecution[],
   );
@@ -162,9 +163,7 @@
 
   const buildResultHtml = (payload: Record<string, unknown>): string => {
     const synthesis =
-      payload.synthesisResult ??
-      payload.synthesis_result ??
-      payload.synthesis;
+      payload.synthesisResult ?? payload.synthesis_result ?? payload.synthesis;
     const result =
       payload.result ??
       payload.finalResult ??
@@ -232,10 +231,7 @@
       return;
     }
 
-    if (
-      actionForm.executionAction === "viewResult" &&
-      actionForm.executionId
-    ) {
+    if (actionForm.executionAction === "viewResult" && actionForm.executionId) {
       const payload = actionForm.payload;
       if (payload) {
         panelHtml = buildResultHtml(payload);
@@ -331,10 +327,10 @@
       class="mb-2 text-xl font-bold sm:text-2xl"
       style="color: var(--color-text);"
     >
-      Run Details
+      {dagTitle}
     </h1>
     <p class="text-sm" style="color: var(--color-text-secondary);">
-      Executions for run <span class="font-mono">{runId}</span>
+      Executions details for: <span class="font-mono">{runId}</span>
     </p>
 
     {#if pageError}
@@ -381,10 +377,7 @@
           </thead>
           <tbody>
             {#each executions as exec, i (exec.id ?? i)}
-              <tr
-                class="border-b"
-                style="border-color: var(--color-border);"
-              >
+              <tr class="border-b" style="border-color: var(--color-border);">
                 <td class="py-3 pr-3">
                   <span
                     class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
@@ -446,11 +439,7 @@
                       action="?/viewResult"
                       use:enhance={enhanceAction(exec.id, "result")}
                     >
-                      <input
-                        type="hidden"
-                        name="executionId"
-                        value={exec.id}
-                      />
+                      <input type="hidden" name="executionId" value={exec.id} />
                       <button
                         type="submit"
                         class="rounded border p-1.5 transition-colors disabled:opacity-50"
@@ -460,13 +449,41 @@
                           actionLoading?.mode === "result"}
                       >
                         {#if actionLoading?.id === exec.id && actionLoading?.mode === "result"}
-                          <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                          <svg
+                            class="h-4 w-4 animate-spin"
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                          >
+                            <circle
+                              class="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              stroke-width="4"
+                            ></circle>
+                            <path
+                              class="opacity-75"
+                              fill="currentColor"
+                              d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                            ></path>
                           </svg>
                         {:else}
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path
+                              d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"
+                            />
                             <circle cx="12" cy="12" r="3" />
                           </svg>
                         {/if}
@@ -478,11 +495,7 @@
                       action="?/viewSubSteps"
                       use:enhance={enhanceAction(exec.id, "subSteps")}
                     >
-                      <input
-                        type="hidden"
-                        name="executionId"
-                        value={exec.id}
-                      />
+                      <input type="hidden" name="executionId" value={exec.id} />
                       <button
                         type="submit"
                         class="rounded border p-1.5 transition-colors disabled:opacity-50"
@@ -492,12 +505,38 @@
                           actionLoading?.mode === "subSteps"}
                       >
                         {#if actionLoading?.id === exec.id && actionLoading?.mode === "subSteps"}
-                          <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                          <svg
+                            class="h-4 w-4 animate-spin"
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                          >
+                            <circle
+                              class="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              stroke-width="4"
+                            ></circle>
+                            <path
+                              class="opacity-75"
+                              fill="currentColor"
+                              d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                            ></path>
                           </svg>
                         {:else}
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
                             <line x1="8" y1="6" x2="21" y2="6" />
                             <line x1="8" y1="12" x2="21" y2="12" />
                             <line x1="8" y1="18" x2="21" y2="18" />
@@ -514,11 +553,7 @@
                       action="?/viewFiles"
                       use:enhance={enhanceAction(exec.id, "files")}
                     >
-                      <input
-                        type="hidden"
-                        name="executionId"
-                        value={exec.id}
-                      />
+                      <input type="hidden" name="executionId" value={exec.id} />
                       <button
                         type="submit"
                         class="rounded border p-1.5 transition-colors disabled:opacity-50"
@@ -528,13 +563,41 @@
                           actionLoading?.mode === "files"}
                       >
                         {#if actionLoading?.id === exec.id && actionLoading?.mode === "files"}
-                          <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                          <svg
+                            class="h-4 w-4 animate-spin"
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                          >
+                            <circle
+                              class="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              stroke-width="4"
+                            ></circle>
+                            <path
+                              class="opacity-75"
+                              fill="currentColor"
+                              d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                            ></path>
                           </svg>
                         {:else}
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path
+                              d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
+                            />
                             <polyline points="14 2 14 8 20 8" />
                             <line x1="16" y1="13" x2="8" y2="13" />
                             <line x1="16" y1="17" x2="8" y2="17" />
@@ -549,11 +612,7 @@
                       action="?/executionDelete"
                       use:enhance={enhanceAction(exec.id, "delete")}
                     >
-                      <input
-                        type="hidden"
-                        name="executionId"
-                        value={exec.id}
-                      />
+                      <input type="hidden" name="executionId" value={exec.id} />
                       <button
                         type="submit"
                         class="rounded border p-1.5 transition-colors disabled:opacity-50"
@@ -563,14 +622,42 @@
                           actionLoading?.mode === "delete"}
                       >
                         {#if actionLoading?.id === exec.id && actionLoading?.mode === "delete"}
-                          <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                          <svg
+                            class="h-4 w-4 animate-spin"
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                          >
+                            <circle
+                              class="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              stroke-width="4"
+                            ></circle>
+                            <path
+                              class="opacity-75"
+                              fill="currentColor"
+                              d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                            ></path>
                           </svg>
                         {:else}
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
                             <polyline points="3 6 5 6 21 6" />
-                            <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
+                            <path
+                              d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"
+                            />
                           </svg>
                         {/if}
                       </button>
@@ -609,7 +696,17 @@
                           style="color: var(--color-text-secondary);"
                           title="Close"
                         >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
                             <line x1="18" y1="6" x2="6" y2="18" />
                             <line x1="6" y1="6" x2="18" y2="18" />
                           </svg>
@@ -657,8 +754,11 @@
                                     <span
                                       class="rounded-full px-2 py-0.5 text-[10px] font-medium uppercase"
                                       style="
-                                        background-color: {getStatusColor(step.status).bg};
-                                        color: {getStatusColor(step.status).text};
+                                        background-color: {getStatusColor(
+                                        step.status,
+                                      ).bg};
+                                        color: {getStatusColor(step.status)
+                                        .text};
                                       "
                                     >
                                       {step.status}
@@ -672,8 +772,7 @@
                                   {#if step.isRaw && step.raw}
                                     <pre
                                       class="overflow-x-auto rounded-md p-2 text-xs"
-                                      style="background-color: var(--color-bg-secondary); color: var(--color-text);"
-                                    >{step.raw}</pre>
+                                      style="background-color: var(--color-bg-secondary); color: var(--color-text);">{step.raw}</pre>
                                   {:else}
                                     {#if step.result}
                                       <div>
@@ -684,8 +783,7 @@
                                         </p>
                                         <pre
                                           class="overflow-x-auto rounded-md p-2 text-xs"
-                                          style="background-color: var(--color-bg-secondary); color: var(--color-text);"
-                                        >{step.result}</pre>
+                                          style="background-color: var(--color-bg-secondary); color: var(--color-text);">{step.result}</pre>
                                       </div>
                                     {/if}
                                     {#if step.details}
@@ -713,8 +811,7 @@
                                                 {:else if detail.isJson}
                                                   <pre
                                                     class="overflow-x-auto rounded-md p-2 text-xs"
-                                                    style="background-color: var(--color-bg-secondary); color: var(--color-text);"
-                                                  >{detail.value}</pre>
+                                                    style="background-color: var(--color-bg-secondary); color: var(--color-text);">{detail.value}</pre>
                                                 {:else}
                                                   {detail.value}
                                                 {/if}
@@ -739,8 +836,9 @@
                               </summary>
                               <pre
                                 class="mt-2 overflow-x-auto rounded-md p-2 text-xs"
-                                style="background-color: var(--color-bg-secondary); color: var(--color-text);"
-                              >{safeJsonStringify(subStepsRawPayload)}</pre>
+                                style="background-color: var(--color-bg-secondary); color: var(--color-text);">{safeJsonStringify(
+                                  subStepsRawPayload,
+                                )}</pre>
                             </details>
                           {/if}
                         {/if}
@@ -765,11 +863,26 @@
                                   onclick={(event) => {
                                     event.preventDefault();
                                     openArtifactIndex =
-                                      openArtifactIndex === index ? null : index;
+                                      openArtifactIndex === index
+                                        ? null
+                                        : index;
                                   }}
                                 >
-                                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
-                                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="14"
+                                    height="14"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    style="flex-shrink: 0;"
+                                  >
+                                    <path
+                                      d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
+                                    />
                                     <polyline points="14 2 14 8 20 8" />
                                   </svg>
                                   <span
@@ -791,7 +904,9 @@
                                       {@html renderMarkdown(artifact.content)}
                                     </div>
                                   {:else}
-                                    <p class="italic">Failed to load artifact content.</p>
+                                    <p class="italic">
+                                      Failed to load artifact content.
+                                    </p>
                                   {/if}
                                 </div>
                               </details>
@@ -891,12 +1006,38 @@
                     actionLoading?.mode === "result"}
                 >
                   {#if actionLoading?.id === exec.id && actionLoading?.mode === "result"}
-                    <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    <svg
+                      class="h-4 w-4 animate-spin"
+                      xmlns="http://www.w3.org/2000/svg"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle
+                        class="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        stroke-width="4"
+                      ></circle>
+                      <path
+                        class="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                      ></path>
                     </svg>
                   {:else}
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
                       <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
                       <circle cx="12" cy="12" r="3" />
                     </svg>
@@ -918,12 +1059,38 @@
                     actionLoading?.mode === "subSteps"}
                 >
                   {#if actionLoading?.id === exec.id && actionLoading?.mode === "subSteps"}
-                    <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    <svg
+                      class="h-4 w-4 animate-spin"
+                      xmlns="http://www.w3.org/2000/svg"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle
+                        class="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        stroke-width="4"
+                      ></circle>
+                      <path
+                        class="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                      ></path>
                     </svg>
                   {:else}
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
                       <line x1="8" y1="6" x2="21" y2="6" />
                       <line x1="8" y1="12" x2="21" y2="12" />
                       <line x1="8" y1="18" x2="21" y2="18" />
@@ -949,13 +1116,41 @@
                     actionLoading?.mode === "files"}
                 >
                   {#if actionLoading?.id === exec.id && actionLoading?.mode === "files"}
-                    <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    <svg
+                      class="h-4 w-4 animate-spin"
+                      xmlns="http://www.w3.org/2000/svg"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle
+                        class="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        stroke-width="4"
+                      ></circle>
+                      <path
+                        class="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                      ></path>
                     </svg>
                   {:else}
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path
+                        d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
+                      />
                       <polyline points="14 2 14 8 20 8" />
                       <line x1="16" y1="13" x2="8" y2="13" />
                       <line x1="16" y1="17" x2="8" y2="17" />
@@ -979,14 +1174,42 @@
                     actionLoading?.mode === "delete"}
                 >
                   {#if actionLoading?.id === exec.id && actionLoading?.mode === "delete"}
-                    <svg class="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    <svg
+                      class="h-4 w-4 animate-spin"
+                      xmlns="http://www.w3.org/2000/svg"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle
+                        class="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        stroke-width="4"
+                      ></circle>
+                      <path
+                        class="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                      ></path>
                     </svg>
                   {:else}
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
                       <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
+                      <path
+                        d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"
+                      />
                     </svg>
                   {/if}
                 </button>
@@ -1016,7 +1239,17 @@
                     style="color: var(--color-text-secondary);"
                     title="Close"
                   >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
                       <line x1="18" y1="6" x2="6" y2="18" />
                       <line x1="6" y1="6" x2="18" y2="18" />
                     </svg>
@@ -1064,7 +1297,8 @@
                               <span
                                 class="rounded-full px-2 py-0.5 text-[10px] font-medium uppercase"
                                 style="
-                                  background-color: {getStatusColor(step.status).bg};
+                                  background-color: {getStatusColor(step.status)
+                                  .bg};
                                   color: {getStatusColor(step.status).text};
                                 "
                               >
@@ -1079,8 +1313,7 @@
                             {#if step.isRaw && step.raw}
                               <pre
                                 class="overflow-x-auto rounded-md p-2 text-xs"
-                                style="background-color: var(--color-bg-secondary); color: var(--color-text);"
-                              >{step.raw}</pre>
+                                style="background-color: var(--color-bg-secondary); color: var(--color-text);">{step.raw}</pre>
                             {:else}
                               {#if step.result}
                                 <div>
@@ -1091,8 +1324,7 @@
                                   </p>
                                   <pre
                                     class="overflow-x-auto rounded-md p-2 text-xs"
-                                    style="background-color: var(--color-bg-secondary); color: var(--color-text);"
-                                  >{step.result}</pre>
+                                    style="background-color: var(--color-bg-secondary); color: var(--color-text);">{step.result}</pre>
                                 </div>
                               {/if}
                               {#if step.details}
@@ -1120,8 +1352,7 @@
                                           {:else if detail.isJson}
                                             <pre
                                               class="overflow-x-auto rounded-md p-2 text-xs"
-                                              style="background-color: var(--color-bg-secondary); color: var(--color-text);"
-                                            >{detail.value}</pre>
+                                              style="background-color: var(--color-bg-secondary); color: var(--color-text);">{detail.value}</pre>
                                           {:else}
                                             {detail.value}
                                           {/if}
@@ -1146,8 +1377,9 @@
                         </summary>
                         <pre
                           class="mt-2 overflow-x-auto rounded-md p-2 text-xs"
-                          style="background-color: var(--color-bg-secondary); color: var(--color-text);"
-                        >{safeJsonStringify(subStepsRawPayload)}</pre>
+                          style="background-color: var(--color-bg-secondary); color: var(--color-text);">{safeJsonStringify(
+                            subStepsRawPayload,
+                          )}</pre>
                       </details>
                     {/if}
                   {/if}
@@ -1175,8 +1407,21 @@
                                 openArtifactIndex === index ? null : index;
                             }}
                           >
-                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
-                              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              width="14"
+                              height="14"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              style="flex-shrink: 0;"
+                            >
+                              <path
+                                d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
+                              />
                               <polyline points="14 2 14 8 20 8" />
                             </svg>
                             <span
@@ -1198,7 +1443,9 @@
                                 {@html renderMarkdown(artifact.content)}
                               </div>
                             {:else}
-                              <p class="italic">Failed to load artifact content.</p>
+                              <p class="italic">
+                                Failed to load artifact content.
+                              </p>
                             {/if}
                           </div>
                         </details>

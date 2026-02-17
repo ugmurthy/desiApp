@@ -146,19 +146,26 @@
           {plan.dagStatus}
         </span>
       </div>
-      <div class="flex flex-wrap gap-2">
+      <div class="flex items-center gap-1">
+        <!-- View Execution Details -->
         <button
           type="button"
+          title="View Execution Details"
           onclick={() => {
             if (plan?.dagId) {
               goto(`/runs/${plan.dagId}`);
             }
           }}
-          class="rounded-lg border px-4 py-2 text-sm font-medium"
+          class="rounded-lg border p-2 transition-colors hover:bg-[var(--color-bg-secondary)]"
           style="border-color: var(--color-border); color: var(--color-text);"
         >
-          View Run Details
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
         </button>
+
+        <!-- Execute -->
         <form
           method="POST"
           action="?/execute"
@@ -173,42 +180,39 @@
           <input type="hidden" name="provider" value="openrouter" />
           <button
             type="submit"
+            title="Execute this plan"
             disabled={isExecuting}
-            class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+            class="rounded-lg p-2 transition-colors hover:opacity-80 disabled:opacity-50"
             style="background-color: var(--color-primary); color: #ffffff;"
           >
             {#if isExecuting}
-              <svg
-                class="mr-1 inline h-4 w-4 animate-spin"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                ><circle
-                  class="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  stroke-width="4"
-                ></circle><path
-                  class="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                ></path></svg
-              >
+              <svg class="h-[18px] w-[18px] animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+              </svg>
+            {:else}
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+                <polygon points="5 3 19 12 5 21 5 3" />
+              </svg>
             {/if}
-            Execute
           </button>
         </form>
 
+        <!-- Delete -->
         <button
+          title="Delete this plan"
           onclick={() => {
             showDeleteConfirm = true;
           }}
-          class="rounded-lg border px-4 py-2 text-sm font-medium"
+          class="rounded-lg border p-2 transition-colors hover:bg-[rgba(239,68,68,0.1)]"
           style="border-color: var(--color-border); color: #dc2626;"
         >
-          Delete
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            <line x1="10" y1="11" x2="10" y2="17" />
+            <line x1="14" y1="11" x2="14" y2="17" />
+          </svg>
         </button>
       </div>
     </div>
@@ -269,14 +273,12 @@
             { id: "tasks", label: "Tasks", content: tasksTab },
             { id: "graph", label: "Graph", content: graphTab },
             { id: "other", label: "Other", content: otherTab },
+            { id: "raw", label: "Raw", content: rawTab },
             { id: "stats", label: "Stats", content: statsTab },
           ]}
         />
       </div>
     {/if}
-
-    <!-- Realtime Progress -->
-    <RealtimeEventsPanel executionId={currentExecutionId} />
 
     <!-- DAG Details (raw) -->
     {#if isAdmin && dagDetails}
@@ -632,6 +634,16 @@
         No additional information available.
       </p>
     {/if}
+  </div>
+{/snippet}
+
+{#snippet rawTab()}
+  <div>
+    <pre
+      class="overflow-x-auto rounded-md p-4 text-xs leading-relaxed"
+      style="background-color: var(--color-surface, rgba(0,0,0,0.05)); color: var(--color-text);">{safeJsonStringify(
+        dagDetails,
+      )}</pre>
   </div>
 {/snippet}
 

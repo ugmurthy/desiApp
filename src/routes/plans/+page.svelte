@@ -3,13 +3,16 @@
   import { navigating } from "$app/stores";
   import { enhance } from "$app/forms";
   import { invalidateAll } from "$app/navigation";
+  import { tick } from "svelte";
   import { Modal, Skeleton, Tooltip } from "$lib/components";
   import { toastStore } from "$lib/stores/toast";
   import { parseSSEEvents } from "$lib/utils/plan-metadata.svelte";
+  import PlanDeleteModal from "./[id]/PlanDeleteModal.svelte";
 
   interface Plan {
     id: string;
     dagTitle: string;
+    dagId?: string;
     dagStatus: string;
     status?: string;
     createdAt: string;
@@ -51,8 +54,24 @@
   let clarificationResponse = $state("");
   let isClarifying = $state(false);
   let clarificationForm = $state<HTMLFormElement | null>(null);
+  let planLoadForm = $state<HTMLFormElement | null>(null);
 
   let formAction = $state<"createPlan" | "createExecute">("createExecute");
+
+  let editPlanId = $state<string | null>(null);
+  let showEditModal = $state(false);
+  let isLoadingPlan = $state(false);
+  let isUpdatingPlan = $state(false);
+  let updateAction = $state<"save" | "execute">("save");
+  let editDagTitle = $state("");
+  let editGoalText = $state("");
+  let editCronSchedule = $state("");
+  let editTimezone = $state("");
+  let editProvider = $state("openrouter");
+  let editModel = $state("");
+
+  let showDeleteConfirm = $state(false);
+  let deletePlanId = $state<string | null>(null);
 
   let streamExecutionId = $state<string | null>(null);
   let streamStatus = $state<
@@ -177,6 +196,30 @@
       showComposer = true;
       return;
     }
+    if (form && (form as { mode?: string }).mode === "loadPlan") {
+      const plan = (form as {
+        plan?: {
+          id?: string;
+          dagTitle?: string;
+          goalText?: string;
+          cronSchedule?: string;
+          timezone?: string;
+          scheduleActive?: boolean;
+          provider?: string;
+          model?: string;
+        };
+      }).plan;
+      editPlanId = plan?.id ?? editPlanId;
+      editDagTitle = plan?.dagTitle ?? "";
+      editGoalText = plan?.goalText ?? "";
+      editCronSchedule = plan?.cronSchedule ?? "";
+      editTimezone = plan?.timezone ?? "";
+      editProvider = plan?.provider ?? "openrouter";
+      editModel = plan?.model ?? "";
+      isLoadingPlan = false;
+      showEditModal = true;
+      return;
+    }
     if (form && "status" in form) {
       if (form.status === "success") {
         const wasClarifying = clarificationDagId !== null;
@@ -219,15 +262,62 @@
         }
       }
     }
+    if (form && (form as { action?: string }).action === "updatePlan") {
+      const status = (form as { status?: string }).status;
+      const wasExecuted = status === "executed";
+      const executionId = (form as { executionId?: string | null }).executionId;
+      toastStore.addToast({
+        variant: "success",
+        title: wasExecuted
+          ? `Plan saved and executed${executionId ? ` (ID: ${executionId})` : ""}`
+          : "Plan saved successfully",
+      });
+      showEditModal = false;
+      isUpdatingPlan = false;
+      updateAction = "save";
+      invalidateAll();
+    }
+    if (form && (form as { action?: string }).action === "execute") {
+      const executionId = (form as { executionId?: string | null }).executionId;
+      if (executionId) {
+        streamExecutionId = executionId;
+        showComposer = true;
+      }
+      toastStore.addToast({
+        variant: "success",
+        title: `Plan executed${executionId ? ` (ID: ${executionId})` : ""}`,
+      });
+      invalidateAll();
+    }
+    if (form && (form as { action?: string }).action === "deletePlan") {
+      if ((form as { status?: string }).status === "deleted") {
+        toastStore.addToast({
+          variant: "success",
+          title: "Plan deleted successfully",
+        });
+        showDeleteConfirm = false;
+        deletePlanId = null;
+        invalidateAll();
+      }
+    }
     if (form && "error" in form) {
       toastStore.addToast({
         variant: "error",
         title: (form as { error?: string }).error ?? "An error occurred",
       });
+      isLoadingPlan = false;
+      isUpdatingPlan = false;
     }
   });
 
   function handleKeydown(e: KeyboardEvent) {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      const form = (e.target as HTMLElement)?.closest("form");
+      if (form) form.requestSubmit();
+    }
+  }
+
+  function handleEditKeydown(e: KeyboardEvent) {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       const form = (e.target as HTMLElement)?.closest("form");
       if (form) form.requestSubmit();
@@ -373,6 +463,27 @@
     if (clarificationForm) {
       clarificationForm.requestSubmit();
     }
+  }
+
+  async function openEditPlan(planId: string) {
+    editPlanId = planId;
+    editDagTitle = "";
+    editGoalText = "";
+    editCronSchedule = "";
+    editTimezone = "";
+    editProvider = "openrouter";
+    editModel = "";
+    isLoadingPlan = true;
+    showEditModal = true;
+    await tick();
+    if (planLoadForm) {
+      planLoadForm.requestSubmit();
+    }
+  }
+
+  function openDeletePlan(planId: string) {
+    deletePlanId = planId;
+    showDeleteConfirm = true;
   }
 </script>
 
@@ -627,66 +738,112 @@
     <div class="space-y-2">
       {#each filteredPlans as plan}
         {@const statusLabel = plan.status ?? plan.dagStatus ?? "unknown"}
-        {#if isPendingStatus(statusLabel)}
-          <button
-            type="button"
-            onclick={() => {
-              openClarification(plan.id);
-            }}
-            class="flex w-full flex-col gap-2 rounded-lg border p-4 text-left transition-colors sm:flex-row sm:items-center sm:justify-between hover:shadow-sm"
-            style="border-color: var(--color-border); background-color: var(--color-bg);"
+        <div
+          class="flex items-center gap-3 rounded-lg border p-4 transition-colors hover:shadow-sm"
+          style="border-color: var(--color-border); background-color: var(--color-bg);"
+        >
+          <span
+            class="inline-block shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
+            style="
+              background-color: {getStatusColor(statusLabel).bg};
+              color: {getStatusColor(statusLabel).text};
+            "
           >
-            <div class="flex flex-col gap-1">
-              <span class="font-medium" style="color: var(--color-text);">
+            {statusLabel}
+          </span>
+          <div class="min-w-0 flex-1">
+            {#if isPendingStatus(statusLabel)}
+              <button
+                type="button"
+                onclick={() => {
+                  openClarification(plan.id);
+                }}
+                class="text-left"
+                aria-label="Provide clarification"
+              >
+                <span
+                  class="truncate text-sm font-medium"
+                  style="color: var(--color-text);"
+                >
+                  {plan.dagTitle || "Untitled Plan"}
+                </span>
+              </button>
+            {:else}
+              <a
+                href="/plans/{plan.id}"
+                class="block truncate text-sm font-medium"
+                style="color: var(--color-text);"
+              >
                 {plan.dagTitle || "Untitled Plan"}
-              </span>
-              <span class="text-xs" style="color: var(--color-text-secondary);">
-                Created {formatDate(plan.createdAt)}
-              </span>
-            </div>
-            <span
-              class="self-start rounded-full px-3 py-1 text-xs font-medium capitalize sm:self-auto"
-              style="
-                                                        background-color: {getStatusColor(
-                statusLabel,
-              ).bg};
-                                                        color: {getStatusColor(
-                statusLabel,
-              ).text};
-                                                "
-            >
-              {statusLabel}
+              </a>
+            {/if}
+            <span class="text-xs" style="color: var(--color-text-secondary);">
+              Created {formatDate(plan.createdAt)}
             </span>
-          </button>
-        {:else}
-          <a
-            href="/plans/{plan.id}"
-            class="flex flex-col gap-2 rounded-lg border p-4 transition-colors sm:flex-row sm:items-center sm:justify-between hover:shadow-sm"
-            style="border-color: var(--color-border); background-color: var(--color-bg);"
-          >
-            <div class="flex flex-col gap-1">
-              <span class="font-medium" style="color: var(--color-text);">
-                {plan.dagTitle || "Untitled Plan"}
-              </span>
-              <span class="text-xs" style="color: var(--color-text-secondary);">
-                Created {formatDate(plan.createdAt)}
-              </span>
-            </div>
-            <span
-              class="self-start rounded-full px-3 py-1 text-xs font-medium capitalize sm:self-auto"
-              style="
-                                                        background-color: {getStatusColor(
-                statusLabel,
-              ).bg};
-                                                        color: {getStatusColor(
-                statusLabel,
-              ).text};
-                                                "
-            >
-              {statusLabel}
-            </span>
-          </a>
-        {/if}
+          </div>
+          <div class="flex shrink-0 items-center gap-1">
+            <Tooltip text="View plan" position="top">
+              <a
+                href="/plans/{plan.id}"
+                class="inline-flex items-center justify-center rounded border p-1.5 transition-colors"
+                style="border-color: var(--color-border); color: var(--color-text-secondary);"
+                aria-label="View plan"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </a>
+            </Tooltip>
+            <Tooltip text="Edit plan" position="top">
+              <button
+                type="button"
+                onclick={() => openEditPlan(plan.id)}
+                class="rounded border p-1.5 transition-colors"
+                style="border-color: var(--color-border); color: var(--color-text-secondary);"
+                aria-label="Edit plan"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                  <path d="m15 5 4 4" />
+                </svg>
+              </button>
+            </Tooltip>
+            <Tooltip text="Execute Plan" position="top">
+              <form method="POST" action="?/execute" use:enhance={() => {
+                return async ({ update }) => {
+                  await update();
+                };
+              }}>
+                <input type="hidden" name="planId" value={plan.id} />
+                <button
+                  type="submit"
+                  class="inline-flex items-center justify-center rounded border p-1.5 transition-colors"
+                  style="border-color: var(--color-border); color: var(--color-text-secondary);"
+                  aria-label="Execute Plan"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="5 3 19 12 5 21 5 3" />
+                  </svg>
+                </button>
+              </form>
+            </Tooltip>
+            <Tooltip text="Delete plan" position="top">
+              <button
+                type="button"
+                onclick={() => openDeletePlan(plan.id)}
+                class="rounded border p-1.5 transition-colors"
+                style="border-color: var(--color-border); color: #dc2626;"
+                aria-label="Delete plan"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
+                </svg>
+              </button>
+            </Tooltip>
+          </div>
+        </div>
       {/each}
     </div>
 
@@ -720,6 +877,20 @@
 
 <!-- Chat-like Input (sticky bottom) -->
 {#if isMember || isAdmin}
+  <form
+    method="POST"
+    action="?/loadPlan"
+    bind:this={planLoadForm}
+    use:enhance={() => {
+      isLoadingPlan = true;
+      return async ({ update }) => {
+        await update({ reset: false });
+      };
+    }}
+    class="hidden"
+  >
+    <input type="hidden" name="planId" value={editPlanId ?? ""} />
+  </form>
   <form
     method="POST"
     action="?/loadClarification"
@@ -1026,6 +1197,188 @@
       </form>
     </div>
   </Modal>
+  <Modal bind:open={showEditModal} size="lg">
+    {#snippet header()}
+      <div>
+        <p
+          class="text-xs font-semibold uppercase tracking-wide"
+          style="color: var(--color-text-secondary);"
+        >
+          Edit Plan
+        </p>
+        <p class="mt-1 text-lg font-semibold" style="color: var(--color-text);">
+          Update plan details
+        </p>
+      </div>
+    {/snippet}
+    {#if isLoadingPlan}
+      <div class="space-y-3">
+        <Skeleton variant="text" width="40%" height="1.5rem" />
+        <Skeleton variant="card" height="8rem" />
+        <Skeleton variant="card" height="3rem" />
+      </div>
+    {:else}
+      <form
+        method="POST"
+        action="?/updatePlan"
+        use:enhance={() => {
+          isUpdatingPlan = true;
+          return async ({ update }) => {
+            isUpdatingPlan = false;
+            await update({ reset: false });
+          };
+        }}
+        class="space-y-4"
+      >
+        <input type="hidden" name="updateMode" value={updateAction} />
+        <input type="hidden" name="provider" value={editProvider} />
+        <input type="hidden" name="model" value={editModel} />
+        <input type="hidden" name="agentName" value="DecomposerV8" />
+        <div class="space-y-2">
+          <label
+            for="edit-dag-title"
+            class="text-sm font-medium"
+            style="color: var(--color-text);"
+          >
+            Plan title
+          </label>
+          <input
+            id="edit-dag-title"
+            name="dagTitle"
+            type="text"
+            bind:value={editDagTitle}
+            class="w-full rounded-lg border px-3 py-2 text-sm"
+            style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+          />
+        </div>
+        <div class="space-y-2">
+          <label
+            for="edit-goal-text"
+            class="text-sm font-medium"
+            style="color: var(--color-text);"
+          >
+            Goal text
+          </label>
+          <textarea
+            id="edit-goal-text"
+            name="goalText"
+            rows="5"
+            bind:value={editGoalText}
+            onkeydown={handleEditKeydown}
+            class="w-full resize-none rounded-lg border px-3 py-2 text-sm"
+            style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+          ></textarea>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="space-y-2">
+            <label
+              for="edit-cron"
+              class="text-sm font-medium"
+              style="color: var(--color-text);"
+            >
+              Cron schedule
+            </label>
+            <input
+              id="edit-cron"
+              name="cronSchedule"
+              type="text"
+              bind:value={editCronSchedule}
+              placeholder="0 9 * * 1-5"
+              class="w-full rounded-lg border px-3 py-2 text-sm"
+              style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+            />
+          </div>
+          <div class="space-y-2">
+            <label
+              for="edit-timezone"
+              class="text-sm font-medium"
+              style="color: var(--color-text);"
+            >
+              Timezone
+            </label>
+            <input
+              id="edit-timezone"
+              name="timezone"
+              type="text"
+              bind:value={editTimezone}
+              placeholder="UTC"
+              class="w-full rounded-lg border px-3 py-2 text-sm"
+              style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+            />
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="submit"
+            disabled={isUpdatingPlan || !editDagTitle.trim() || !editGoalText.trim()}
+            onclick={() => {
+              updateAction = "save";
+            }}
+            class="rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50"
+            style="border-color: var(--color-border); color: var(--color-text);"
+          >
+            {#if isUpdatingPlan && updateAction === "save"}
+              <svg
+                class="mr-1 inline h-4 w-4 animate-spin"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                ><circle
+                  class="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  stroke-width="4"
+                ></circle><path
+                  class="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                ></path></svg
+              >
+            {/if}
+            Save plan
+          </button>
+          <button
+            type="submit"
+            disabled={isUpdatingPlan || !editDagTitle.trim() || !editGoalText.trim()}
+            onclick={() => {
+              updateAction = "execute";
+            }}
+            class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+            style="background-color: var(--color-primary); color: #ffffff;"
+          >
+            {#if isUpdatingPlan && updateAction === "execute"}
+              <svg
+                class="mr-1 inline h-4 w-4 animate-spin"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                ><circle
+                  class="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  stroke-width="4"
+                ></circle><path
+                  class="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                ></path></svg
+              >
+            {/if}
+            Save & Execute
+          </button>
+        </div>
+      </form>
+    {/if}
+  </Modal>
+  <PlanDeleteModal
+    bind:open={showDeleteConfirm}
+    planId={deletePlanId}
+    action="?/deletePlan"
+  />
   <div class="fixed bottom-6 right-6 z-[60] sm:right-8 sm:bottom-8">
     <button
       type="button"

@@ -2,11 +2,13 @@
 	import { enhance } from '$app/forms';
 	import { Modal } from '$lib/components';
 
-	interface Props {
-		open: boolean;
-	}
+        interface Props {
+                open: boolean;
+                planId?: string | null;
+                action?: string;
+        }
 
-	let { open = $bindable() }: Props = $props();
+        let { open = $bindable(), planId = null, action = '?/delete' }: Props = $props();
 
 	let isDeleting = $state(false);
 </script>
@@ -31,21 +33,24 @@
 			>
 				Cancel
 			</button>
-			<form
-				method="POST"
-				action="?/delete"
-				use:enhance={() => {
-					isDeleting = true;
+                        <form
+                                method="POST"
+                                action={action}
+                                use:enhance={() => {
+                                        isDeleting = true;
 					return async ({ update }) => {
 						isDeleting = false;
 						await update();
 					};
 				}}
-			>
-				<button
-					type="submit"
-					disabled={isDeleting}
-					class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+                        >
+                                {#if planId}
+                                        <input type="hidden" name="planId" value={planId} />
+                                {/if}
+                                <button
+                                        type="submit"
+                                        disabled={isDeleting}
+                                        class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
 					style="background-color: #dc2626; color: #ffffff;"
 				>
 					{#if isDeleting}

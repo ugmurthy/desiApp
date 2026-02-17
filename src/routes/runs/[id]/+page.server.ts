@@ -30,8 +30,11 @@ export const load: PageServerLoad = async ({ cookies, params }) => {
 			.map((r, i) => r.status === 'fulfilled' ? r.value : rawExecutions[i])
 			.filter((exec) => exec.id);
 
+		const dagTitle = (result as { dagTitle?: string }).dagTitle ?? 'Run Details';
+
 		return {
 			runId: params.id,
+			dagTitle,
 			executions,
 			error: null
 		};
@@ -39,6 +42,7 @@ export const load: PageServerLoad = async ({ cookies, params }) => {
 		const error = err as { response?: { data?: { message?: string } } };
 		return {
 			runId: params.id,
+			dagTitle: 'Run Details',
 			executions: null,
 			error: error.response?.data?.message || 'Failed to load run executions'
 		};

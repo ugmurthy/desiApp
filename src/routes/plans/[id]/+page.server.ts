@@ -50,10 +50,7 @@ export const actions: Actions = {
 
 		try {
 			const client = createApiClient(token);
-			const result = await client.dags.execute({
-				id: params.id,
-				body: Object.keys(body).length > 0 ? body : undefined
-			});
+                        const result = await client.dags.execute({ id: params.id, body });
 			const executionId = (result as { executionId?: string }).executionId ?? (result as { id?: string }).id;
 			return { status: 'executed', executionId };
 		} catch (err: unknown) {
