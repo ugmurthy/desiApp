@@ -21,21 +21,62 @@
 
   let { data, form } = $props();
 
-  let plans = $derived((data.plans ?? []) as Plan[]);
+  let extraPlans = $state<Plan[]>([]);
+  let extraHasMore = $state<boolean | null>(null);
+  let currentOffset = $state(0);
+  let isLoadingMore = $state(false);
+
+  let query = $derived(data.query);
+  let serverPlans = $derived((data.plans ?? []) as Plan[]);
+  let allPlans = $derived([...serverPlans, ...extraPlans]);
+  let currentHasMore = $derived(extraHasMore ?? (data.hasMore ?? false));
+
+  $effect(() => {
+    // Reset accumulated extras when server data changes (filters, navigation)
+    void data.plans;
+    void data.hasMore;
+    extraPlans = [];
+    extraHasMore = null;
+    currentOffset = (data.query?.offset ?? 0) + (data.plans?.length ?? 0);
+  });
 
   let searchQuery = $state("");
   let committedSearch = $state("");
   let filteredPlans = $derived(
     committedSearch.trim() === ""
-      ? plans
-      : plans.filter((p) =>
+      ? allPlans
+      : allPlans.filter((p) =>
           (p.dagTitle ?? "")
             .toLowerCase()
             .includes(committedSearch.trim().toLowerCase()),
         ),
   );
-  let hasMore = $derived(data.hasMore ?? false);
-  let query = $derived(data.query);
+
+  async function loadMore() {
+    if (isLoadingMore || !currentHasMore) return;
+    isLoadingMore = true;
+    try {
+      const sp = new URLSearchParams();
+      sp.set("offset", String(currentOffset));
+      sp.set("limit", String(query.limit));
+      if (query.status) sp.set("status", query.status);
+      if (query.createdAfter) sp.set("createdAfter", query.createdAfter);
+      if (query.createdBefore) sp.set("createdBefore", query.createdBefore);
+
+      const res = await fetch(`/api/v2/plans?${sp.toString()}`);
+      if (!res.ok) throw new Error("Failed to load more plans");
+
+      const result = await res.json();
+      const newPlans = (result.plans ?? []) as Plan[];
+      extraPlans = [...extraPlans, ...newPlans];
+      extraHasMore = result.hasMore ?? false;
+      currentOffset += newPlans.length;
+    } catch (err) {
+      toastStore.addToast({ variant: "error", title: "Failed to load more plans" });
+    } finally {
+      isLoadingMore = false;
+    }
+  }
   let error = $derived(data.error);
   let isNavigating = $derived(!!$navigating);
 
@@ -365,7 +406,7 @@
       }
     }
     const qs = sp.toString();
-    return qs ? `/?${qs}` : "/";
+    return qs ? `/plans?${qs}` : "/plans";
   }
 
   const STATUSES = ["all", "success", "pending", "failed"] as const;
@@ -381,30 +422,6 @@
       offset: undefined,
     });
   }
-
-  let prevUrl = $derived(
-    query.offset > 0
-      ? buildUrl({
-          status: query.status,
-          createdAfter: query.createdAfter,
-          createdBefore: query.createdBefore,
-          limit: query.limit !== 20 ? query.limit : undefined,
-          offset: Math.max(0, query.offset - query.limit),
-        })
-      : null,
-  );
-
-  let nextUrl = $derived(
-    hasMore
-      ? buildUrl({
-          status: query.status,
-          createdAfter: query.createdAfter,
-          createdBefore: query.createdBefore,
-          limit: query.limit !== 20 ? query.limit : undefined,
-          offset: query.offset + query.limit,
-        })
-      : null,
-  );
 
   let dateFrom = $state("");
   let dateTo = $state("");
@@ -706,7 +723,7 @@
           y2="13"
         /><line x1="16" y1="17" x2="8" y2="17" />
       </svg>
-      {#if searchQuery.trim() && plans.length > 0}
+      {#if searchQuery.trim() && allPlans.length > 0}
         <p
           class="mt-4 text-lg font-medium"
           style="color: var(--color-text-secondary);"
@@ -782,6 +799,19 @@
             </span>
           </div>
           <div class="flex shrink-0 items-center gap-1">
+            <Tooltip text="View Executions" position="top">
+              <a
+                href="/runs/{plan.id}"
+                class="inline-flex items-center justify-center rounded border p-1.5 transition-colors"
+                style="border-color: var(--color-border); color: var(--color-text-secondary);"
+                aria-label="View Executions"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="9" y1="6" x2="20" y2="6" /><line x1="9" y1="12" x2="20" y2="12" /><line x1="9" y1="18" x2="20" y2="18" />
+                  <circle cx="5" cy="6" r="1" fill="currentColor" /><circle cx="5" cy="12" r="1" fill="currentColor" /><circle cx="5" cy="18" r="1" fill="currentColor" />
+                </svg>
+              </a>
+            </Tooltip>
             <Tooltip text="View plan" position="top">
               <a
                 href="/plans/{plan.id}"
@@ -847,29 +877,31 @@
       {/each}
     </div>
 
-    <!-- Pagination -->
-    {#if prevUrl || nextUrl}
-      <div class="mt-6 flex items-center justify-between">
-        {#if prevUrl}
-          <a
-            href={prevUrl}
-            class="rounded-lg border px-4 py-2 text-sm font-medium transition-colors"
-            style="border-color: var(--color-border); color: var(--color-text);"
-          >
-            &larr; Previous
-          </a>
-        {:else}
-          <div></div>
-        {/if}
-        {#if nextUrl}
-          <a
-            href={nextUrl}
-            class="rounded-lg border px-4 py-2 text-sm font-medium transition-colors"
-            style="border-color: var(--color-border); color: var(--color-text);"
-          >
-            Next &rarr;
-          </a>
-        {/if}
+    <!-- Load More -->
+    {#if currentHasMore}
+      <div class="mt-6 flex justify-center">
+        <button
+          type="button"
+          onclick={loadMore}
+          disabled={isLoadingMore}
+          class="rounded-lg border px-6 py-2 text-sm font-medium transition-colors disabled:opacity-50"
+          style="border-color: var(--color-border); color: var(--color-text);"
+        >
+          {#if isLoadingMore}
+            <svg
+              class="mr-2 inline h-4 w-4 animate-spin"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+            Loading…
+          {:else}
+            Load more
+          {/if}
+        </button>
       </div>
     {/if}
   {/if}

@@ -23,7 +23,6 @@
   const user = $derived(page.data.user as { role: string } | null);
   const isAdmin = $derived(user != null && user.role === "admin");
 
-  let isExecuting = $state(false);
   let showDeleteConfirm = $state(false);
   let dagDetailsOpen = $state(false);
   let currentExecutionId = $state<string | null>(null);
@@ -146,75 +145,7 @@
           {plan.dagStatus}
         </span>
       </div>
-      <div class="flex items-center gap-1">
-        <!-- View Execution Details -->
-        <button
-          type="button"
-          title="View Execution Details"
-          onclick={() => {
-            if (plan?.dagId) {
-              goto(`/runs/${plan.dagId}`);
-            }
-          }}
-          class="rounded-lg border p-2 transition-colors hover:bg-[var(--color-bg-secondary)]"
-          style="border-color: var(--color-border); color: var(--color-text);"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        </button>
 
-        <!-- Execute -->
-        <form
-          method="POST"
-          action="?/execute"
-          use:enhance={() => {
-            isExecuting = true;
-            return async ({ update }) => {
-              isExecuting = false;
-              await update();
-            };
-          }}
-        >
-          <input type="hidden" name="provider" value="openrouter" />
-          <button
-            type="submit"
-            title="Execute this plan"
-            disabled={isExecuting}
-            class="rounded-lg p-2 transition-colors hover:opacity-80 disabled:opacity-50"
-            style="background-color: var(--color-primary); color: #ffffff;"
-          >
-            {#if isExecuting}
-              <svg class="h-[18px] w-[18px] animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-              </svg>
-            {:else}
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none">
-                <polygon points="5 3 19 12 5 21 5 3" />
-              </svg>
-            {/if}
-          </button>
-        </form>
-
-        <!-- Delete -->
-        <button
-          title="Delete this plan"
-          onclick={() => {
-            showDeleteConfirm = true;
-          }}
-          class="rounded-lg border p-2 transition-colors hover:bg-[rgba(239,68,68,0.1)]"
-          style="border-color: var(--color-border); color: #dc2626;"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="3 6 5 6 21 6" />
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            <line x1="10" y1="11" x2="10" y2="17" />
-            <line x1="14" y1="11" x2="14" y2="17" />
-          </svg>
-        </button>
-      </div>
     </div>
 
     <!-- Plan Details -->

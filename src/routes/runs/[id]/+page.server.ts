@@ -22,6 +22,7 @@ export const load: PageServerLoad = async ({ cookies, params }) => {
 			rawExecutions.map(async (exec) => {
 				if (!exec.id) return exec;
 				const details = await client.executions.getById({ id: exec.id });
+				//console.log('[DEBUG] raw execution details:', JSON.stringify(details, null, 2));
 				return { ...exec, ...details };
 			})
 		);

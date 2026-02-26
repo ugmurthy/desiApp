@@ -19,6 +19,7 @@
     waitingTasks?: number;
     durationMs?: number;
     totalCostUsd?: number;
+    totalUsage?: { totalTokens?: number; promptTokens?: number; completionTokens?: number };
     startedAt?: string;
     retryCount?: number;
     synthesisResult?: string;
@@ -83,6 +84,30 @@
   const formatCost = (cost: number | undefined) => {
     if (cost == null) return "—";
     return `$${cost.toFixed(4)}`;
+  };
+
+  const normalizeUsage = (usage: unknown): EnrichedExecution['totalUsage'] => {
+    if (!usage || typeof usage !== 'object') return undefined;
+    const u = usage as Record<string, unknown>;
+    return {
+      totalTokens: (u.totalTokens ?? u.total_tokens) as number | undefined,
+      promptTokens: (u.promptTokens ?? u.prompt_tokens) as number | undefined,
+      completionTokens: (u.completionTokens ?? u.completion_tokens) as number | undefined,
+    };
+  };
+
+  const formatTokens = (rawUsage: unknown) => {
+    const usage = normalizeUsage(rawUsage);
+    if (!usage?.totalTokens) return '—';
+    return usage.totalTokens.toLocaleString();
+  };
+
+  const formatTokensTooltip = (rawUsage: unknown) => {
+    const usage = normalizeUsage(rawUsage);
+    if (!usage) return '';
+    const prompt = usage.promptTokens?.toLocaleString() ?? '—';
+    const completion = usage.completionTokens?.toLocaleString() ?? '—';
+    return `Prompt: ${prompt} | Completion: ${completion}`;
   };
 
   const formatDate = (dateStr: string | undefined) => {
@@ -371,7 +396,7 @@
               <th class="py-2 pr-3">Tasks</th>
               <th class="py-2 pr-3">Duration</th>
               <th class="py-2 pr-3">Cost</th>
-              <th class="py-2 pr-3">Started</th>
+              <th class="py-2 pr-3">Tokens</th>
               <th class="py-2">Actions</th>
             </tr>
           </thead>
@@ -385,6 +410,7 @@
                       background-color: {getStatusColor(exec.status ?? '').bg};
                       color: {getStatusColor(exec.status ?? '').text};
                     "
+                    title="Started: {formatDate(exec.startedAt)}"
                   >
                     {exec.status ?? "unknown"}
                   </span>
@@ -419,10 +445,11 @@
                   {formatCost(exec.totalCostUsd)}
                 </td>
                 <td
-                  class="py-3 pr-3 text-xs"
+                  class="py-3 pr-3 font-mono text-xs"
                   style="color: var(--color-text-secondary);"
+                  title={formatTokensTooltip(exec.totalUsage)}
                 >
-                  {formatDate(exec.startedAt)}
+                  {formatTokens(exec.totalUsage)}
                   {#if (exec.retryCount ?? 0) > 0}
                     <span
                       class="ml-1 rounded bg-yellow-100 px-1 py-0.5 text-[10px] font-medium text-yellow-700"
@@ -934,9 +961,10 @@
               <span
                 class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
                 style="
-                  background-color: {getStatusColor(exec.status ?? '').bg};
-                  color: {getStatusColor(exec.status ?? '').text};
-                "
+                   background-color: {getStatusColor(exec.status ?? '').bg};
+                   color: {getStatusColor(exec.status ?? '').text};
+                 "
+                title="Started: {formatDate(exec.startedAt)}"
               >
                 {exec.status ?? "unknown"}
               </span>
@@ -981,9 +1009,13 @@
               <span class="font-mono" style="color: var(--color-text);">
                 {formatCost(exec.totalCostUsd)}
               </span>
-              <span>Started</span>
-              <span style="color: var(--color-text);">
-                {formatDate(exec.startedAt)}
+              <span>Tokens</span>
+              <span
+                class="font-mono"
+                style="color: var(--color-text);"
+                title={formatTokensTooltip(exec.totalUsage)}
+              >
+                {formatTokens(exec.totalUsage)}
               </span>
             </div>
 
