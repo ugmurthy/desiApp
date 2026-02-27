@@ -51,7 +51,7 @@ export async function startDeepgramSession(options: DeepgramOptions): Promise<De
 	});
 
 	const wsUrl = `wss://api.deepgram.com/v1/listen?${params.toString()}`;
-	const socket = new WebSocket(wsUrl, ['token', token]);
+	const socket = new WebSocket(wsUrl, ['bearer', token]);
 
 	let mediaRecorder: MediaRecorder | null = null;
 	let stream: MediaStream | null = null;
