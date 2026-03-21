@@ -10,7 +10,10 @@
     name: string;
     description?: string;
     systemPrompt?: string;
+    model?: string;
+    provider?: string;
     status?: string;
+    isActive?: boolean;
     createdAt?: string;
     updatedAt?: string;
   }
@@ -42,12 +45,16 @@
   let formName = $state("");
   let formDescription = $state("");
   let formSystemPrompt = $state("");
+  let formModel = $state("");
+  let formProvider = $state("");
 
   function openCreate() {
     editingAgent = null;
     formName = "";
     formDescription = "";
     formSystemPrompt = "";
+    formModel = "";
+    formProvider = "";
     showModal = true;
   }
 
@@ -56,6 +63,8 @@
     formName = agent.name;
     formDescription = agent.description ?? "";
     formSystemPrompt = agent.systemPrompt ?? "";
+    formModel = agent.model ?? "";
+    formProvider = agent.provider ?? "";
     showModal = true;
   }
 
@@ -100,6 +109,7 @@
           update: "Agent updated successfully",
           delete: "Agent deleted successfully",
           activate: "Agent activated successfully",
+          deactivate: "Agent deactivated successfully",
         };
         toastStore.addToast({
           variant: "success",
@@ -272,7 +282,8 @@
   {:else}
     <div class="space-y-2">
       {#each filteredAgents as agent}
-        {@const statusLabel = agent.status ?? "inactive"}
+        {@const isActive = agent.isActive ?? agent.status?.toLowerCase() === "active"}
+        {@const statusLabel = isActive ? "active" : "inactive"}
         <div
           class="flex flex-col gap-3 rounded-lg border p-4 transition-colors sm:flex-row sm:items-center sm:justify-between hover:shadow-sm"
           style="border-color: var(--color-border); background-color: var(--color-bg);"
@@ -300,6 +311,11 @@
                 {agent.description}
               </span>
             {/if}
+            {#if agent.provider || agent.model}
+              <span class="text-xs" style="color: var(--color-text-secondary);">
+                {[agent.provider, agent.model].filter(Boolean).join(" / ")}
+              </span>
+            {/if}
             {#if agent.createdAt}
               <span class="text-xs" style="color: var(--color-text-secondary);">
                 Created {formatDate(agent.createdAt)}
@@ -308,27 +324,27 @@
           </div>
 
           <div class="flex shrink-0 items-center gap-1 self-start sm:self-auto">
-            {#if statusLabel.toLowerCase() !== "active"}
-              <form
-                method="POST"
-                action="?/activate"
-                use:enhance={() => {
-                  isSubmitting = true;
-                  return async ({ update }) => {
-                    isSubmitting = false;
-                    await update({ reset: false });
-                  };
-                }}
-              >
-                <input type="hidden" name="id" value={agent.id} />
-                <Tooltip text="Activate" position="top">
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    class="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors"
-                    style="border-color: var(--color-border); color: var(--color-text-secondary);"
-                    aria-label="Activate agent"
-                  >
+            <form
+              method="POST"
+              action="?/{isActive ? 'deactivate' : 'activate'}"
+              use:enhance={() => {
+                isSubmitting = true;
+                return async ({ update }) => {
+                  isSubmitting = false;
+                  await update({ reset: false });
+                };
+              }}
+            >
+              <input type="hidden" name="id" value={agent.id} />
+              <Tooltip text={isActive ? "Deactivate" : "Activate"} position="top">
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  class="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors"
+                  style="border-color: var(--color-border); color: {isActive ? '#16a34a' : 'var(--color-text-secondary)'};"
+                  aria-label={isActive ? "Deactivate agent" : "Activate agent"}
+                >
+                  {#if isActive}
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       width="15"
@@ -343,10 +359,24 @@
                       <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" />
                       <path d="m9 12 2 2 4-4" />
                     </svg>
-                  </button>
-                </Tooltip>
-              </form>
-            {/if}
+                  {:else}
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <circle cx="12" cy="12" r="10" />
+                    </svg>
+                  {/if}
+                </button>
+              </Tooltip>
+            </form>
 
             <Tooltip text="Edit" position="top">
               <button
@@ -532,6 +562,44 @@
         class="h-11 rounded-lg border px-3 text-sm"
         style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
       />
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div class="flex flex-col gap-1">
+        <label
+          for="agent-provider"
+          class="text-sm font-medium"
+          style="color: var(--color-text);">Provider</label
+        >
+        <input
+          id="agent-provider"
+          type="text"
+          name="provider"
+          bind:value={formProvider}
+          placeholder="e.g. openai, anthropic"
+          disabled={isSubmitting}
+          class="h-11 rounded-lg border px-3 text-sm"
+          style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+        />
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <label
+          for="agent-model"
+          class="text-sm font-medium"
+          style="color: var(--color-text);">Model</label
+        >
+        <input
+          id="agent-model"
+          type="text"
+          name="model"
+          bind:value={formModel}
+          placeholder="e.g. gpt-4, claude-3"
+          disabled={isSubmitting}
+          class="h-11 rounded-lg border px-3 text-sm"
+          style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+        />
+      </div>
     </div>
 
     <div class="flex flex-col gap-1">

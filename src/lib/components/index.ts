@@ -18,3 +18,4 @@ export { default as DeepgramMicButton } from './DeepgramMicButton.svelte';
 export { default as CodeBlock } from './common/CodeBlock.svelte';
 export { default as MermaidDiagram } from './common/MermaidDiagram.svelte';
 export { default as MathBlock } from './common/MathBlock.svelte';
+export { default as CopyDownloadActions } from './common/CopyDownloadActions.svelte';

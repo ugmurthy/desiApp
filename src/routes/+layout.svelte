@@ -2,8 +2,7 @@
   import "../app.css";
   //import favicon from '$lib/assets/favicon.svg';
   import favicon from "$lib/assets/favicon.ico";
-  import Navbar from "$lib/components/Navbar.svelte";
-  import Footer from "$lib/components/Footer.svelte";
+  import { Footer, Navbar, ToastContainer } from "$lib/components";
   import { page } from "$app/state";
 
   let { children } = $props();
@@ -22,6 +21,7 @@
   {/key}
 </main>
 <Footer />
+<ToastContainer />
 
 <style>
   .page-transition {

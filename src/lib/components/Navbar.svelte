@@ -6,11 +6,12 @@
 
 	const links = [
 		{ href: '/', label: 'Home' },
+		{ href: '/workbench', label: 'Workbench' },
 		{ href: '/costs', label: 'Costs' },
 		{ href: '/about', label: 'About' },
 		{ href: '/blog', label: 'Blog' },
-		{ href: '/contact', label: 'Contact' }
-	];
+                { href: '/contact', label: 'Contact' }
+        ];
 
 	let drawerOpen = $state(false);
 

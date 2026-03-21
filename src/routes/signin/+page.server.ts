@@ -1,7 +1,7 @@
 import type { Actions } from './$types';
 import { dev } from '$app/environment';
 import { fail, isRedirect, redirect } from '@sveltejs/kit';
-import { createApiClient, tenantSlug } from '$lib/server/api';
+import { createApiClient, tenantSlug, apiBaseUrl } from '$lib/server/api';
 
 export const actions: Actions = {
 	default: async ({ request, cookies, url }) => {
@@ -12,6 +12,9 @@ export const actions: Actions = {
 		if (!email || !password) {
 			return fail(400, { error: 'All fields are required.', email });
 		}
+
+		console.log('[signin] DESI_API_BASE_URL:', apiBaseUrl);
+		console.log('[signin] DESI_TENANT_SLUG:', tenantSlug);
 
 		try {
 			const client = createApiClient();
@@ -35,8 +38,18 @@ export const actions: Actions = {
 			redirect(303, redirectTo);
 		} catch (err: unknown) {
 			if (isRedirect(err)) throw err;
-			const error = err as { response?: { data?: { message?: string } } };
-			const message = error.response?.data?.message || 'Sign in failed.';
+			console.error('[signin] Login error:', err);
+			const error = err as { response?: { data?: { message?: string } }; code?: string };
+			let message = error.response?.data?.message;
+			if (!message) {
+				if (error.code === 'ECONNRESET' || error.code === 'ECONNREFUSED') {
+					message = 'Unable to reach the server. Please try again later.';
+				} else if (error.code === 'ETIMEDOUT' || error.code === 'ENOTFOUND') {
+					message = 'Server is unreachable. Please check your connection.';
+				} else {
+					message = 'Sign in failed. Please try again.';
+				}
+			}
 			return fail(400, { error: message, email });
 		}
 	}

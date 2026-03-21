@@ -51,14 +51,15 @@
 	type="button"
 	onclick={toggle}
 	{title}
-	class="flex h-9 w-9 items-center justify-center rounded-lg border transition-all hover:scale-105 active:scale-95"
+	class="flex items-center justify-center transition-all hover:scale-105 active:scale-95"
 	style="
-		background-color: {isListening ? '#f44336' : 'var(--color-bg)'};
-		border-color: {isListening ? '#f44336' : 'var(--color-border)'};
+		background-color: {isListening ? '#f44336' : 'transparent'};
+		border-radius: {isListening ? '0.5rem' : '0'};
+		padding: {isListening ? '0.25rem' : '0'};
 		color: {isListening ? '#ffffff' : 'var(--color-text-secondary)'};
 	"
 >
-	<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+	<svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 		<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
 		<path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
 		<line x1="12" x2="12" y1="19" y2="22"/>

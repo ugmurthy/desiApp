@@ -1,0 +1,63 @@
+DEEPGRAM_API_KEY=33e9b140c517d46a9f95e762089a37e5886156d3
+## Old DEEPGRAM_API_KEY=3e4b4f30b4f6ac558a8638c9c12cfc3e89c8d797
+
+# LLM Provider Configuration
+# Choose one: openai | openrouter | openrouter-fetch | ollama
+LLM_PROVIDER=openrouter
+# Fallback model (used if provider-specific model not set)
+LLM_MODEL=google/gemini-2.5-flash-lite-preview-09-2025
+
+# OpenAI Configuration
+OPENAI_API_KEY=sk-your-key-here
+OPENAI_MODEL=gpt-4o
+
+# OpenRouter Configuration
+# Use 'openrouter' for SDK-based (OpenAI SDK) or 'openrouter-fetch' for native Fetch API
+OPENROUTER_API_KEY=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
+OPENROUTER_MODEL=google/gemini-2.5-flash-lite-preview-09-2025
+#OPENROUTER_MODEL=google/gemini-2.5-flash-preview-09-2025
+# Ollama Configuration (local models)
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=gpt-oss:20b
+
+# Fallback model (used if provider-specific model not set)
+LLM_MODEL=google/gemini-2.5-flash-lite-preview-09-2025
+##LLM_MODEL=gpt-oss:20b
+
+
+## SARVAM STT
+SARVAM_API_KEY=sk_ivk3t3ch_DSMxhits2yYhUu2ZU75DWPJb
+SARVAM_AUDIO_PATH=./data/sample-16000.wav
+
+
+## WEB SEARCH
+WEB_SEARCH_PROVIDER=parallel
+PARALLEL_API_KEY=aBDueaoH28YtesRZUNBaee2X8jlKby8H9hnyseN-
+# Database
+#DATABASE_PATH=/Users/ugmurthy/riding-amp/asyncAgent/packages/backend/data/async-agent.db
+DATABASE_PATH=/Users/ugmurthy/.desiAgent/tenants/02ad6d7b-27d4-415d-a598-b93b683fbc82/agent.db 
+
+
+# Agent Configuration
+
+DEFAULT_TOOL_TIMEOUT=60000
+MAX_CONCURRENT_RUNS=3
+MAX_MESSAGE_LENGTH=10000
+
+# Email Configuration (optional)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=ugmurthy@gmail.com
+SMTP_PASS=dqgi cghx tqfs pkse
+SMTP_FROM=ugmurthy@gmail.com
+
+# IMAP configuration (optional for readEmail tool, defaults to Gmail settings)
+# If not set, SMTP_USER and SMTP_PASS will be used
+IMAP_HOST=imap.gmail.com
+IMAP_PORT=993
+IMAP_USER=ugmurthy@gmail.com
+IMAP_PASS=dqgi cghx tqfs pkse
+
+# Logging
+LOG_LEVEL=silent
+LOG_DEST=both

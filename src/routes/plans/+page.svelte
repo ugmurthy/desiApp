@@ -2,12 +2,14 @@
   import { page } from "$app/state";
   import { navigating } from "$app/stores";
   import { enhance } from "$app/forms";
-  import { invalidateAll } from "$app/navigation";
+  import { goto, invalidateAll } from "$app/navigation";
   import { tick } from "svelte";
-  import { Modal, Skeleton, Tooltip } from "$lib/components";
+  import { Modal, Skeleton, Tooltip, DeepgramMicButton } from "$lib/components";
   import { toastStore } from "$lib/stores/toast";
+  import { formatUtcCronScheduleForLocalDisplay } from "$lib/utils/cron-display";
   import { parseSSEEvents } from "$lib/utils/plan-metadata.svelte";
   import PlanDeleteModal from "./[id]/PlanDeleteModal.svelte";
+  import favicon from "$lib/assets/favicon.ico";
 
   interface Plan {
     id: string;
@@ -17,6 +19,9 @@
     status?: string;
     createdAt: string;
     updatedAt?: string;
+    cronSchedule?: string | null;
+    timezone?: string | null;
+    scheduleActive?: boolean;
   }
 
   let { data, form } = $props();
@@ -84,9 +89,14 @@
   const isMember = $derived(user != null && user.role !== "admin");
   const isAdmin = $derived(user != null && user.role === "admin");
 
+  let agentNames = $derived((data.agentNames ?? []) as string[]);
+  let selectedAgentName = $state("DecomposerV8");
+  let editAgentName = $state("DecomposerV8");
+
   let goalText = $state("");
   let isSubmitting = $state(false);
   let showComposer = $state(false);
+  let planTextarea = $state<HTMLTextAreaElement | null>(null);
   let showDateFilters = $state(false);
 
   let clarificationDagId = $state<string | null>(null);
@@ -97,7 +107,7 @@
   let clarificationForm = $state<HTMLFormElement | null>(null);
   let planLoadForm = $state<HTMLFormElement | null>(null);
 
-  let formAction = $state<"createPlan" | "createExecute">("createExecute");
+  let formAction = $state<"createExecute">("createExecute");
 
   let editPlanId = $state<string | null>(null);
   let showEditModal = $state(false);
@@ -114,16 +124,77 @@
   let showDeleteConfirm = $state(false);
   let deletePlanId = $state<string | null>(null);
 
+  let localTimeZone = $state("UTC");
+  let localUtcOffsetMinutes = $state(0);
+
   let streamExecutionId = $state<string | null>(null);
   let streamStatus = $state<
     "idle" | "connecting" | "open" | "error" | "closed"
   >("idle");
   let streamEvents = $state<
-    { id: number; timestamp: string; type: string; data: string }[]
+    { id: number; timestamp: string; type: string; data: string; summary: string }[]
   >([]);
   let streamAbort: AbortController | null = null;
+  let submitAbort: AbortController | null = null;
   let showStream = $derived(streamStatus !== "idle" || streamEvents.length > 0);
   let isClarificationMode = $derived(clarificationDagId !== null);
+  let eventsExpanded = $state(false);
+
+  const TOOL_ICONS: Record<string, string> = {
+    writeFile: '📄', readFile: '📖', inference: '✨', webSearch: '🔎',
+    fetchURLs: '🌐', fetchPage: '🌐', readEmail: '📧', sendEmail: '✉️', default: '🛠️',
+  };
+  function extractDomain(url: string): string {
+    try { const u = new URL(url); return u.host + u.pathname; } catch { return url; }
+  }
+  function fitLine(s: string, max = 80): string { return s.length <= max ? s : s.slice(0, max - 1) + '…'; }
+
+  function extractEventSummary(_sseType: string, raw: string): string {
+    let envelope: Record<string, unknown> = {};
+    try { const parsed = JSON.parse(raw); if (typeof parsed === 'object' && parsed !== null) envelope = parsed as Record<string, unknown>; } catch { /* not JSON */ }
+
+    const type = (envelope.type as string) ?? _sseType;
+    const d = (typeof envelope.data === 'object' && envelope.data !== null ? envelope.data : {}) as Record<string, unknown>;
+    const err = (typeof envelope.error === 'object' && envelope.error !== null ? envelope.error : {}) as Record<string, unknown>;
+
+    switch (type) {
+      case 'execution:started':
+        return `🚀 Execution started (${d.total ?? '?'} tasks)`;
+      case 'execution:completed':
+        return fitLine(`🏁 ${d.status ?? 'done'} — ${d.completedTasks ?? 0} done, ${d.failedTasks ?? 0} failed (${((d.durationMs as number ?? 0) / 1000).toFixed(1)}s)`);
+      case 'execution:failed':
+        return fitLine(`💥 Execution failed — ${(err.message as string) ?? ''}`);
+      case 'execution:suspended':
+        return `⏸️ Execution suspended`;
+      case 'execution:wave_started':
+        return `🌊 Wave ${d.wave ?? '?'} ── ${d.parallel ?? '?'} task${(d.parallel as number) > 1 ? 's' : ''} in parallel`;
+      case 'execution:wave_completed':
+        return fitLine(`🌊 Wave ${d.wave ?? '?'} done ── ${d.completedTasks ?? '?'}/${d.totalTasks ?? '?'} tasks (${((d.durationMs as number ?? 0) / 1000).toFixed(1)}s)`);
+      case 'execution:task_started': {
+        const icon = TOOL_ICONS[(d.tool as string) ?? ''] ?? TOOL_ICONS.default;
+        const desc = (d.thought ?? d.description ?? d.tool ?? '') as string;
+        return fitLine(`${icon} ⟳ ${d.taskId ?? ''} ${desc}`);
+      }
+      case 'execution:task_progress': {
+        const msg = (d.message ?? '') as string;
+        const urlMatch = msg.match(/url["']?\s*:\s*["']?(https?:\/\/[^\s"'}\]]+)/i);
+        const progressMsg = urlMatch ? `Fetching ${extractDomain(urlMatch[1])}` : msg;
+        return fitLine(`⏳ ⟳ ${d.taskId ?? ''} ${progressMsg}`);
+      }
+      case 'execution:task_completed':
+        return `✅ ✔ ${d.taskId ?? ''} completed (${((d.durationMs as number ?? 0) / 1000).toFixed(1)}s)`;
+      case 'execution:task_failed':
+        return fitLine(`❌ ✘ ${d.taskId ?? ''} failed: ${(err.message as string) ?? ''}`);
+      case 'execution:synthesis_started':
+        return '🧪 ⟳ Synthesising final result…';
+      case 'execution:synthesis_completed':
+        return `🧪 ✔ Synthesis done (${((d.durationMs as number ?? 0) / 1000).toFixed(1)}s)`;
+      default: {
+        const label = (d.message ?? d.description ?? '') as string;
+        return label ? fitLine(label) : type;
+      }
+    }
+  }
 
   function dismissStream() {
     if (streamAbort) {
@@ -172,18 +243,24 @@
 
           for (const evt of events) {
             let formatted = evt.data;
+            let realType = evt.type;
             try {
               const parsed = JSON.parse(evt.data);
               formatted = JSON.stringify(parsed, null, 2);
+              if (typeof parsed === 'object' && parsed !== null && typeof parsed.type === 'string') {
+                realType = parsed.type;
+              }
             } catch {
               formatted = evt.data;
             }
+            const summary = extractEventSummary(evt.type, evt.data);
             streamEvents = [
               {
                 id: streamEvents.length + 1,
                 timestamp: new Date().toLocaleTimeString(),
-                type: evt.type,
+                type: realType,
                 data: formatted,
+                summary,
               },
               ...streamEvents,
             ].slice(0, 50);
@@ -264,24 +341,25 @@
     if (form && "status" in form) {
       if (form.status === "success") {
         const wasClarifying = clarificationDagId !== null;
-        const execId = (form as { executionId?: string | null }).executionId;
-        if (execId) {
-          streamExecutionId = execId;
-        }
+        const dagId = (form as { dagId?: string | null }).dagId;
         goalText = "";
         clarificationDagId = null;
         clarificationQuery = null;
         clarificationGoalText = "";
         clarificationResponse = "";
         formAction = "createExecute";
-        showComposer = !!execId;
+        showComposer = false;
         toastStore.addToast({
           variant: "success",
           title: wasClarifying
             ? "Clarification submitted"
             : "Plan created successfully",
         });
-        invalidateAll();
+        if (dagId) {
+          goto(`/runs/${dagId}`);
+        } else {
+          invalidateAll();
+        }
       } else if (form.status === "pending") {
         const pendingForm = form as {
           dagId?: string;
@@ -365,6 +443,13 @@
     }
   }
 
+  function autoResizeTextarea() {
+    if (!planTextarea) return;
+    planTextarea.style.height = 'auto';
+    planTextarea.style.height = Math.min(planTextarea.scrollHeight, 200) + 'px';
+    planTextarea.scrollTop = planTextarea.scrollHeight;
+  }
+
   const statusColors: Record<string, { bg: string; text: string }> = {
     active: { bg: "rgba(34, 197, 94, 0.1)", text: "#16a34a" },
     success: { bg: "rgba(34, 197, 94, 0.1)", text: "#16a34a" },
@@ -394,6 +479,19 @@
     } catch {
       return dateStr;
     }
+  }
+
+  function formatScheduleText(plan: Plan): { text: string; title: string } {
+    const cronSchedule = plan.cronSchedule?.trim();
+    if (!cronSchedule) {
+      return { text: "", title: "" };
+    }
+
+    return formatUtcCronScheduleForLocalDisplay(
+      cronSchedule,
+      localUtcOffsetMinutes,
+      localTimeZone,
+    );
   }
 
   function buildUrl(
@@ -430,6 +528,12 @@
     dateFrom = query.createdAfter ?? "";
     dateTo = query.createdBefore ?? "";
     showDateFilters = !!(query.createdAfter || query.createdBefore);
+  });
+
+  $effect(() => {
+    if (typeof window === "undefined") return;
+    localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Local time";
+    localUtcOffsetMinutes = -new Date().getTimezoneOffset();
   });
 
   function applyDateFilter() {
@@ -755,6 +859,8 @@
     <div class="space-y-2">
       {#each filteredPlans as plan}
         {@const statusLabel = plan.status ?? plan.dagStatus ?? "unknown"}
+        {@const isScheduled = plan.scheduleActive ?? Boolean(plan.cronSchedule)}
+        {@const scheduleDisplay = formatScheduleText(plan)}
         <div
           class="flex items-center gap-3 rounded-lg border p-4 transition-colors hover:shadow-sm"
           style="border-color: var(--color-border); background-color: var(--color-bg);"
@@ -794,9 +900,14 @@
                 {plan.dagTitle || "Untitled Plan"}
               </a>
             {/if}
-            <span class="text-xs" style="color: var(--color-text-secondary);">
-              Created {formatDate(plan.createdAt)}
-            </span>
+            <div class="mt-1 flex items-center gap-2 text-xs" style="color: var(--color-text-secondary);">
+              <span class="shrink-0">Created {formatDate(plan.createdAt)}</span>
+              {#if isScheduled}
+                <span class="ml-auto truncate text-right" title={scheduleDisplay.title}>
+                  {scheduleDisplay.text}
+                </span>
+              {/if}
+            </div>
           </div>
           <div class="flex shrink-0 items-center gap-1">
             <Tooltip text="View Executions" position="top">
@@ -940,36 +1051,16 @@
   </form>
   <Modal bind:open={showComposer} size="lg">
     {#snippet header()}
-      <div class="flex items-center justify-between">
-        <div>
-          {#if isClarificationMode}
-            <p
-              class="text-xs font-semibold uppercase tracking-wide"
-              style="color: var(--color-text-secondary);"
-            >
-              Clarification Required
-            </p>
-            <p
-              class="mt-1 text-lg font-semibold"
-              style="color: var(--color-text);"
-            >
-              Provide a response to continue
-            </p>
-          {:else}
-            <p
-              class="text-xs font-semibold uppercase tracking-wide"
-              style="color: var(--color-text-secondary);"
-            >
-              Create Plan
-            </p>
-            <p
-              class="mt-1 text-lg font-semibold"
-              style="color: var(--color-text);"
-            >
-              Describe the goal for this plan
-            </p>
-          {/if}
+      <div class="flex flex-col items-center justify-center">
+        <div class="flex items-center gap-2">
+          <img src={favicon} alt="Desi" class="h-8 w-8" />
+          <span class="text-2xl font-bold" style="color: var(--color-text);">Desi</span>
         </div>
+        {#if isClarificationMode}
+          <p class="mt-1 text-xs" style="color: var(--color-text-secondary);">
+            Clarification Required
+          </p>
+        {/if}
       </div>
     {/snippet}
     <div class="space-y-4">
@@ -984,8 +1075,9 @@
                 class="text-xs font-semibold uppercase tracking-wide"
                 style="color: var(--color-text-secondary);"
               >
-                Execution Events
+                Live Events
               </span>
+              <span class="font-mono text-xs" style="color: var(--color-text-secondary);">{streamEvents.length}</span>
               <span
                 class="rounded-full px-2 py-0.5 text-[10px] font-medium"
                 style="background-color: {streamBadge.bg}; color: {streamBadge.text};"
@@ -993,33 +1085,36 @@
                 {streamBadge.label}
               </span>
             </div>
-            <button
-              type="button"
-              onclick={dismissStream}
-              class="rounded p-0.5 transition-colors hover:opacity-70"
-              style="color: var(--color-text-secondary);"
-              aria-label="Dismiss execution events"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                ><line x1="18" y1="6" x2="6" y2="18"></line><line
-                  x1="6"
-                  y1="6"
-                  x2="18"
-                  y2="18"
-                ></line></svg
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                onclick={() => { eventsExpanded = !eventsExpanded; }}
+                class="rounded p-1 transition-colors hover:opacity-70"
+                style="color: var(--color-text-secondary);"
+                aria-label="Toggle events"
               >
-            </button>
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  {#if eventsExpanded}
+                    <path d="m18 15-6-6-6 6"/>
+                  {:else}
+                    <path d="m6 9 6 6 6-6"/>
+                  {/if}
+                </svg>
+              </button>
+              <button
+                type="button"
+                onclick={dismissStream}
+                class="rounded p-0.5 transition-colors hover:opacity-70"
+                style="color: var(--color-text-secondary);"
+                aria-label="Dismiss execution events"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
           </div>
-          <div class="max-h-40 overflow-y-auto px-3 pb-2">
+          <div class="px-3 pb-2">
             {#if streamEvents.length === 0}
               <p
                 class="py-2 text-xs italic"
@@ -1027,28 +1122,39 @@
               >
                 Waiting for events...
               </p>
-            {:else}
-              <div class="space-y-1">
+            {:else if eventsExpanded}
+              <div class="max-h-64 space-y-1 overflow-y-auto">
                 {#each streamEvents as event}
+                  <details class="rounded-lg px-3 py-1.5" style="background-color: var(--color-bg); cursor: pointer;">
+                    <summary class="flex items-center gap-2">
+                      <span class="shrink-0 font-mono text-[0.65rem]" style="color: var(--color-text-secondary);">{event.timestamp}</span>
+                      <span class="text-[0.7rem]" style="color: var(--color-text);">{event.summary}</span>
+                    </summary>
+                    <pre class="mt-1 max-h-32 overflow-auto font-mono text-[0.65rem]" style="color: var(--color-text-secondary); white-space: pre-wrap; word-break: break-all;">{event.data}</pre>
+                  </details>
+                {/each}
+              </div>
+            {:else}
+              <div class="flex flex-wrap gap-1">
+                {#each streamEvents.slice(0, 6) as event}
                   <div
-                    class="flex items-start gap-2 rounded px-2 py-1 text-xs"
-                    style="background-color: var(--color-bg);"
+                    class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5"
+                    style="background-color: var(--color-bg); font-size: 0.75rem;"
                   >
-                    <span
-                      class="shrink-0 font-mono"
-                      style="color: var(--color-text-secondary);"
-                      >{event.timestamp}</span
-                    >
-                    <span
-                      class="shrink-0 rounded px-1 py-0.5 font-mono uppercase"
-                      style="background-color: rgba(99, 102, 241, 0.1); color: var(--color-primary);"
-                      >{event.type}</span
-                    >
-                    <pre
-                      class="min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-all"
-                      style="color: var(--color-text);">{event.data}</pre>
+                    <span class="shrink-0 font-mono text-[0.65rem]" style="color: var(--color-text-secondary);">{event.timestamp}</span>
+                    <span class="text-[0.7rem]" style="color: var(--color-text); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{event.summary}</span>
                   </div>
                 {/each}
+                {#if streamEvents.length > 6}
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[0.7rem]"
+                    style="background-color: var(--color-bg); color: var(--color-primary); cursor: pointer;"
+                    onclick={() => { eventsExpanded = true; }}
+                  >
+                    +{streamEvents.length - 6} more
+                  </button>
+                {/if}
               </div>
             {/if}
           </div>
@@ -1081,9 +1187,12 @@
       <form
         method="POST"
         action="?/{isClarificationMode ? 'resumeClarification' : formAction}"
-        use:enhance={() => {
+        use:enhance={({ cancel }) => {
+          const controller = new AbortController();
+          submitAbort = controller;
           isSubmitting = true;
-          return async ({ update }) => {
+          return async ({ update, result }) => {
+            submitAbort = null;
             isSubmitting = false;
             await update({ reset: false });
           };
@@ -1143,88 +1252,92 @@
             {/if}
           </button>
         {:else}
-          <input type="hidden" name="agentName" value="DecomposerV8" />
-          <textarea
-            id="plan-fab"
-            name="goalText"
-            bind:value={goalText}
-            placeholder="Describe your plan goal..."
-            rows="6"
-            onkeydown={handleKeydown}
-            disabled={isSubmitting}
-            class="w-full resize-none rounded-lg border px-3 py-2 text-sm"
-            style="background-color: var(--color-bg); border-color: var(--color-primary); color: var(--color-text);"
-          ></textarea>
-          <div class="flex flex-wrap gap-2">
-            <Tooltip text="Create Plan" position="top">
-              <button
-                type="submit"
-                disabled={isSubmitting || !goalText.trim()}
-                onclick={() => {
-                  formAction = "createPlan";
-                }}
-                class="rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50"
-                style="border-color: var(--color-border); color: var(--color-text);"
+          <input type="hidden" name="agentName" value={selectedAgentName} />
+          <div
+            class="flex items-center gap-2 rounded-full border px-4 py-2"
+            style="background-color: var(--color-bg-secondary); border-color: var(--color-border);"
+          >
+            {#if agentNames.length > 1}
+              <select
+                bind:value={selectedAgentName}
+                class="h-8 rounded-md border-none bg-transparent text-xs font-medium outline-none"
+                style="color: var(--color-text-secondary);"
+                aria-label="Select agent"
               >
-                {#if isSubmitting && formAction === "createPlan"}
-                  <svg
-                    class="inline h-4 w-4 animate-spin"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    ><circle
-                      class="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      stroke-width="4"
-                    ></circle><path
-                      class="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                    ></path></svg
-                  >
-                {:else}
-                  Create Plan
-                {/if}
-              </button>
+                {#each agentNames as name}
+                  <option value={name}>{name}</option>
+                {/each}
+              </select>
+            {/if}
+            <Tooltip text="Dictate" position="top">
+              <DeepgramMicButton
+                onTranscript={(text) => {
+                  goalText = goalText ? goalText + ' ' + text : text;
+                  tick().then(autoResizeTextarea);
+                }}
+              />
             </Tooltip>
-            <Tooltip text="Create & Execute" position="top">
-              <button
-                type="submit"
-                disabled={isSubmitting || !goalText.trim()}
-                onclick={() => {
+            <textarea
+              id="plan-fab"
+              name="goalText"
+              bind:value={goalText}
+              bind:this={planTextarea}
+              placeholder="Describe your plan goal..."
+              rows="1"
+              oninput={autoResizeTextarea}
+              onkeydown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
                   formAction = "createExecute";
-                }}
-                class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
-                style="background-color: var(--color-primary); color: #ffffff;"
-              >
-                {#if isSubmitting && formAction === "createExecute"}
-                  <svg
-                    class="inline h-4 w-4 animate-spin"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    ><circle
-                      class="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      stroke-width="4"
-                    ></circle><path
-                      class="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                    ></path></svg
-                  >
-                {:else}
-                  Create & Execute
-                {/if}
-              </button>
-            </Tooltip>
+                  const form = (e.target as HTMLElement)?.closest("form");
+                  if (form && goalText.trim()) form.requestSubmit();
+                }
+              }}
+              disabled={isSubmitting}
+              class="flex-1 resize-none border-none bg-transparent text-sm outline-none"
+              style="color: var(--color-text); max-height: 200px; overflow-y: auto;"
+            ></textarea>
+            {#if isSubmitting}
+              <Tooltip text="Stop" position="top">
+                <button
+                  type="button"
+                  onclick={() => {
+                    if (submitAbort) {
+                      submitAbort.abort();
+                      submitAbort = null;
+                    }
+                    isSubmitting = false;
+                  }}
+                  class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all hover:scale-105 active:scale-95"
+                  style="background-color: #dc2626; color: #ffffff;"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="6" y="6" width="12" height="12" rx="2" />
+                  </svg>
+                </button>
+              </Tooltip>
+            {:else}
+              <Tooltip text="Create & Execute" position="top">
+                <button
+                  type="submit"
+                  disabled={!goalText.trim()}
+                  onclick={() => {
+                    formAction = "createExecute";
+                  }}
+                  class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all hover:scale-105 active:scale-95 disabled:opacity-50"
+                  style="background-color: var(--color-primary); color: #ffffff;"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 19V5" />
+                    <path d="M5 12l7-7 7 7" />
+                  </svg>
+                </button>
+              </Tooltip>
+            {/if}
           </div>
+          <p class="mt-2 text-center text-xs" style="color: var(--color-text-secondary);">
+            Press Enter to create & execute · Shift+Enter for new line · Mic for voice
+          </p>
         {/if}
       </form>
     </div>
@@ -1265,7 +1378,29 @@
         <input type="hidden" name="updateMode" value={updateAction} />
         <input type="hidden" name="provider" value={editProvider} />
         <input type="hidden" name="model" value={editModel} />
-        <input type="hidden" name="agentName" value="DecomposerV8" />
+        <input type="hidden" name="agentName" value={editAgentName} />
+        <div class="space-y-2">
+          <label
+            for="edit-agent-name"
+            class="text-sm font-medium"
+            style="color: var(--color-text);"
+          >
+            Agent
+          </label>
+          <select
+            id="edit-agent-name"
+            bind:value={editAgentName}
+            class="w-full rounded-lg border px-3 py-2 text-sm"
+            style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+          >
+            {#each agentNames as name}
+              <option value={name}>{name}</option>
+            {/each}
+            {#if !agentNames.includes(editAgentName)}
+              <option value={editAgentName}>{editAgentName}</option>
+            {/if}
+          </select>
+        </div>
         <div class="space-y-2">
           <label
             for="edit-dag-title"

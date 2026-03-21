@@ -5,6 +5,7 @@
 	let { form } = $props();
 
 	let showPassword = $state(false);
+	let submitting = $state(false);
 
 	const showVerifyHint = $derived(
 		form?.error?.toLowerCase().includes('verify') ||
@@ -40,7 +41,13 @@
 				</div>
 			{/if}
 
-			<form method="POST" use:enhance class="space-y-5">
+			<form method="POST" use:enhance={() => {
+				submitting = true;
+				return async ({ update }) => {
+					submitting = false;
+					await update();
+				};
+			}} class="space-y-5">
 				<div>
 					<label for="email" class="mb-1.5 block text-sm font-medium" style="color: var(--color-text);">
 						Email
@@ -90,7 +97,7 @@
 					</div>
 				</div>
 
-				<Button>Sign In</Button>
+				<Button loading={submitting} disabled={submitting}>{submitting ? 'Signing In…' : 'Sign In'}</Button>
 			</form>
 
 			<p class="mt-6 text-center text-sm" style="color: var(--color-text-secondary);">

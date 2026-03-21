@@ -62,26 +62,26 @@ export const GET: RequestHandler = async ({ params, cookies, request }) => {
 	}
 
 	const retryPrefix = new TextEncoder().encode('retry: 5000\n\n');
-	let prefixSent = false;
 
-	const stream = new ReadableStream({
-		async start(streamController) {
-			streamController.enqueue(retryPrefix);
-			prefixSent = true;
+        const stream = new ReadableStream({
+                async start(streamController) {
+                        streamController.enqueue(retryPrefix);
 
 			const reader = upstream.body!.getReader();
-			try {
-				while (true) {
-					const { done, value } = await reader.read();
-					if (done) break;
+                        try {
+                                while (true) {
+                                        const { done, value } = await reader.read();
+                                        if (done) break;
 					streamController.enqueue(value);
-				}
-				streamController.close();
-			} catch {
-				if (!prefixSent) {
+                                }
+                                streamController.close();
+                        } catch {
+				// Upstream stream interruptions are often transient. Close gracefully
+                                // so the client can retry without showing a false hard error state.
+				try {
 					streamController.close();
-				} else {
-					streamController.error();
+				} catch {
+					// No-op: stream may already be closed.
 				}
 			} finally {
 				cleanup();

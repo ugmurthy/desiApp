@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, mount } from 'svelte';
 	import MermaidDiagram from '$lib/components/common/MermaidDiagram.svelte';
+	import { CopyDownloadActions } from '$lib/components';
 
 	let { data } = $props();
 
@@ -118,13 +119,15 @@
                         {data.title}
                 </h1>
                 <div class="mt-4 flex flex-wrap items-center gap-3 text-sm" style="color: var(--color-text-secondary);">
-			<span>{data.author}</span>
-			<span>&middot;</span>
-			<time datetime={data.date}>{formattedDate}</time>
-			<span>&middot;</span>
-			<span>{data.readTime} min read</span>
-		</div>
-	</header>
+                	<span>{data.author}</span>
+                	<span>&middot;</span>
+                	<time datetime={data.date}>{formattedDate}</time>
+                	<span>&middot;</span>
+                	<span>{data.readTime} min read</span>
+                	<span>&middot;</span>
+                	<CopyDownloadActions text={data.markdown} html={data.html} title={data.title} />
+                </div>
+                </header>
 
 	<div class="prose dark:prose-invert max-w-none" style="color: var(--color-text);">
 		{@html data.html}

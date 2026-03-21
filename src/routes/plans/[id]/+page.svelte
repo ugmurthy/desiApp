@@ -698,20 +698,20 @@
                   <td
                     class="px-3 py-2 font-mono"
                     style="color: var(--color-text);"
-                    >{stat.generationStats.model ?? "-"}</td
+                    >{stat.generationStats?.model ?? "-"}</td
                   >
                   <td
                     class="px-3 py-2 font-mono"
                     style="color: var(--color-text);"
-                    >{stat.generationStats.generation_time != null
-                      ? `${(stat.generationStats?.generation_time / 1000).toFixed(2)}s`
+                    >{stat.generationStats?.generation_time != null
+                      ? `${(stat.generationStats.generation_time / 1000).toFixed(2)}s`
                       : "-"}</td
                   >
                   <td
                     class="px-3 py-2 text-right tabular-nums"
                     style="color: var(--color-text);"
                   >
-                    {stat.generationStats.total_cost != null
+                    {stat.generationStats?.total_cost != null
                       ? `$${stat.generationStats.total_cost.toFixed(4)}`
                       : "-"}
                   </td>

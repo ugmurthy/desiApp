@@ -6,6 +6,7 @@
     renderMarkdown,
   } from "$lib/utils/plan-metadata.svelte";
   import { toastStore } from "$lib/stores/toast";
+  import { CopyDownloadActions } from "$lib/components";
 
   let { data, form } = $props();
 
@@ -53,6 +54,7 @@
     mode: "result" | "subSteps" | "files";
   } | null>(null);
   let panelHtml = $state<string | null>(null);
+  let panelText = $state<string | null>(null);
   let subSteps = $state<ExecutionStepView[]>([]);
   let subStepsRawPayload = $state<Record<string, unknown> | null>(null);
   let openStepIndex = $state<number | null>(null);
@@ -186,7 +188,7 @@
     });
   };
 
-  const buildResultHtml = (payload: Record<string, unknown>): string => {
+  const buildResult = (payload: Record<string, unknown>): { html: string; text: string } => {
     const synthesis =
       payload.synthesisResult ?? payload.synthesis_result ?? payload.synthesis;
     const result =
@@ -218,7 +220,8 @@
       sections.push("*No result available for this execution.*");
     }
 
-    return renderMarkdown(sections.join("\n\n"));
+    const markdown = sections.join("\n\n");
+    return { html: renderMarkdown(markdown), text: markdown };
   };
 
   const enhanceAction = (
@@ -259,7 +262,9 @@
     if (actionForm.executionAction === "viewResult" && actionForm.executionId) {
       const payload = actionForm.payload;
       if (payload) {
-        panelHtml = buildResultHtml(payload);
+        const { html, text } = buildResult(payload);
+        panelHtml = html;
+        panelText = text;
         subSteps = [];
         subStepsRawPayload = null;
         openStepIndex = null;
@@ -300,6 +305,7 @@
       if (activePanel?.id === actionForm.executionId) {
         activePanel = null;
         panelHtml = null;
+        panelText = null;
         subSteps = [];
         subStepsRawPayload = null;
         artifacts = [];
@@ -312,12 +318,14 @@
   const closePanel = () => {
     activePanel = null;
     panelHtml = null;
+    panelText = null;
     subSteps = [];
     subStepsRawPayload = null;
     openStepIndex = null;
     artifacts = [];
     openArtifactIndex = null;
   };
+
 </script>
 
 <section class="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
@@ -717,27 +725,36 @@
                             {exec.id}
                           </span>
                         </h3>
-                        <button
-                          onclick={closePanel}
-                          class="rounded p-1 transition-colors"
-                          style="color: var(--color-text-secondary);"
-                          title="Close"
-                        >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
+                        <div class="flex items-center gap-1">
+                          {#if activePanel.mode === "result" && panelText && panelHtml}
+                            <CopyDownloadActions
+                              text={panelText}
+                              html={panelHtml}
+                              title={`Execution Result — ${activePanel.id}`}
+                            />
+                          {/if}
+                          <button
+                            onclick={closePanel}
+                            class="rounded p-1 transition-colors"
+                            style="color: var(--color-text-secondary);"
+                            title="Close"
                           >
-                            <line x1="18" y1="6" x2="6" y2="18" />
-                            <line x1="6" y1="6" x2="18" y2="18" />
-                          </svg>
-                        </button>
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <line x1="18" y1="6" x2="6" y2="18" />
+                              <line x1="6" y1="6" x2="18" y2="18" />
+                            </svg>
+                          </button>
+                        </div>
                       </div>
 
                       {#if activePanel.mode === "result" && panelHtml}
@@ -924,6 +941,14 @@
                                   style="color: var(--color-text-secondary);"
                                 >
                                   {#if artifact.content != null}
+                                    <div class="mb-1 flex justify-end">
+                                      <CopyDownloadActions
+                                        text={artifact.content}
+                                        html={renderMarkdown(artifact.content)}
+                                        title={artifact.path}
+                                        size={14}
+                                      />
+                                    </div>
                                     <div
                                       class="prose dark:prose-invert max-w-none text-sm"
                                       style="color: var(--color-text);"
@@ -1265,27 +1290,37 @@
                         ? "Sub-Steps"
                         : "Files"}
                   </h3>
-                  <button
-                    onclick={closePanel}
-                    class="rounded p-1 transition-colors"
-                    style="color: var(--color-text-secondary);"
-                    title="Close"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
+                  <div class="flex items-center gap-1">
+                    {#if activePanel.mode === "result" && panelText && panelHtml}
+                      <CopyDownloadActions
+                        text={panelText}
+                        html={panelHtml}
+                        title={`Execution Result — ${activePanel.id}`}
+                        size={14}
+                      />
+                    {/if}
+                    <button
+                      onclick={closePanel}
+                      class="rounded p-1 transition-colors"
+                      style="color: var(--color-text-secondary);"
+                      title="Close"
                     >
-                      <line x1="18" y1="6" x2="6" y2="18" />
-                      <line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
-                  </button>
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
 
                 {#if activePanel.mode === "result" && panelHtml}
@@ -1468,6 +1503,14 @@
                             style="color: var(--color-text-secondary);"
                           >
                             {#if artifact.content != null}
+                              <div class="mb-1 flex justify-end">
+                                <CopyDownloadActions
+                                  text={artifact.content}
+                                  html={renderMarkdown(artifact.content)}
+                                  title={artifact.path}
+                                  size={14}
+                                />
+                              </div>
                               <div
                                 class="prose dark:prose-invert max-w-none text-sm"
                                 style="color: var(--color-text);"

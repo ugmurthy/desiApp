@@ -1,6 +1,12 @@
 import type { PageServerLoad, Actions } from './$types';
 import { redirect, fail } from '@sveltejs/kit';
 import { createApiClient } from '$lib/server/api';
+import { env } from '$env/dynamic/private';
+import {
+        enrichPlansWithScheduleDetails,
+        extractDags,
+        extractHasMore
+} from '$lib/server/plan-schedule';
 
 const API_STATUSES = ['pending', 'failed', 'success'] as const;
 const VALID_STATUSES = [...API_STATUSES, 'success', 'pending', 'failed'] as const;
@@ -60,17 +66,15 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 			client.agents.list({ status: 'active' }).catch(() => ({ agents: [] }))
 		]);
 
-		const dags = Array.isArray(result.dags) ? result.dags : [];
-		console.log('status', status);
-		console.log('dags', dags);
-
-		const hasMore = typeof result.hasMore === 'boolean' ? result.hasMore : false;
-		const agents = Array.isArray(agentsResult.agents) ? agentsResult.agents : [];
+		const dags = extractDags(result);
+		const plans = await enrichPlansWithScheduleDetails(client, dags);
+		const hasMore = extractHasMore(result);
+                const agents = Array.isArray(agentsResult.agents) ? agentsResult.agents : [];
 		const agentNames = agents
-			.map((a: { name?: string }) => a.name)
-			.filter((n: string | undefined): n is string => !!n);
+                        .map((a: { name?: string }) => a.name)
+                        .filter((n: string | undefined): n is string => !!n);
 
-		return { plans: dags, hasMore, query, agentNames, error: null };
+                return { plans, hasMore, query, agentNames, error: null };
 	} catch (err: unknown) {
 		const error = err as { response?: { data?: { message?: string } } };
 		return {
@@ -92,7 +96,7 @@ export const actions: Actions = {
 
 		const formData = await request.formData();
 		const goalText = formData.get('goalText')?.toString()?.trim();
-		const agentName = formData.get('agentName')?.toString()?.trim() || 'DecomposerV8';
+		const agentName = formData.get('agentName')?.toString()?.trim() || env.DEFAULT_AGENT_NAME || 'DecomposerV9';
 
 		if (!goalText) {
 			return fail(400, { error: 'Goal text is required' });
@@ -113,7 +117,7 @@ export const actions: Actions = {
 
 		try {
 			const client = createApiClient(token);
-			const result = await client.dags.createExecute({ body });
+			const result = await client.dags.createExecute({ body, signal: request.signal });
 
 			const status = (result as { status?: string }).status;
 
@@ -130,6 +134,7 @@ export const actions: Actions = {
 
 			return {
 				status: 'success',
+				dagId: (result as { dagId?: string }).dagId ?? null,
 				executionId: (result as { executionId?: string }).executionId ?? null
 			};
 		} catch (err: unknown) {
@@ -148,7 +153,7 @@ export const actions: Actions = {
 
 		const formData = await request.formData();
 		const goalText = formData.get('goalText')?.toString()?.trim();
-		const agentName = formData.get('agentName')?.toString()?.trim() || 'DecomposerV8';
+		const agentName = formData.get('agentName')?.toString()?.trim() || env.DEFAULT_AGENT_NAME || 'DecomposerV9';
 
 		if (!goalText) {
 			return fail(400, { error: 'Goal text is required' });
@@ -334,7 +339,7 @@ export const actions: Actions = {
                 const cronSchedule = formData.get('cronSchedule')?.toString()?.trim() ?? '';
                 const timezone = formData.get('timezone')?.toString()?.trim() ?? '';
                 const updateMode = formData.get('updateMode')?.toString() ?? 'save';
-                const agentName = formData.get('agentName')?.toString()?.trim() || 'DecomposerV8';
+                const agentName = formData.get('agentName')?.toString()?.trim() || env.DEFAULT_AGENT_NAME || 'DecomposerV9';
 
                 if (!dagTitle) {
                         return fail(400, { error: 'Plan title is required' });
@@ -369,7 +374,7 @@ export const actions: Actions = {
                         const client = createApiClient(token);
 
                         if (updateMode === 'execute') {
-                                const result = await client.dags.createExecute({ body });
+                                const result = await client.dags.createExecute({ body, signal: request.signal });
                                 const status = (result as { status?: string }).status;
                                 const executionId =
                                         (result as { executionId?: string }).executionId ??

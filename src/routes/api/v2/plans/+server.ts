@@ -1,6 +1,11 @@
 import { json, redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { createApiClient } from '$lib/server/api';
+import {
+        enrichPlansWithScheduleDetails,
+        extractDags,
+        extractHasMore
+} from '$lib/server/plan-schedule';
 
 const VALID_STATUSES = ['pending', 'failed', 'success'] as const;
 
@@ -43,10 +48,11 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 			offset
 		});
 
-		const dags = Array.isArray(result.dags) ? result.dags : [];
-		const hasMore = typeof result.hasMore === 'boolean' ? result.hasMore : false;
+		const dags = extractDags(result);
+		const plans = await enrichPlansWithScheduleDetails(client, dags);
+                const hasMore = extractHasMore(result);
 
-		return json({ plans: dags, hasMore });
+                return json({ plans, hasMore });
 	} catch (err: unknown) {
 		const error = err as { response?: { data?: { message?: string } } };
 		return json(

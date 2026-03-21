@@ -8,7 +8,7 @@ import type { PageServerLoad } from './$types';
 
 interface CachedPost {
 	mtime: number;
-	result: { title: string; date: string; author: string; excerpt: string; readTime: string; html: string };
+	result: { title: string; date: string; author: string; excerpt: string; readTime: string; html: string; markdown: string };
 }
 
 const postCache = new Map<string, CachedPost>();
@@ -115,7 +115,8 @@ export const load: PageServerLoad = async ({ params }) => {
 			author: data.author as string,
 			excerpt: data.excerpt as string,
 			readTime: data.readTime as string,
-			html
+			html,
+			markdown: content
 		};
 
 		postCache.set(slug, { mtime: fileStat.mtimeMs, result });
