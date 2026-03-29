@@ -1,11 +1,16 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
   import { goto, invalidateAll } from "$app/navigation";
-  import { CopyDownloadActions, Tooltip } from "$lib/components";
+  import { CopyDownloadActions, LiveEventsPanel, Modal, Tooltip } from "$lib/components";
+  import desiIconAnimPulse from "$lib/assets/desi-icon-anim-pulse.svg";
+  import desiIcon from "$lib/assets/desi-icon.svg";
   import { toastStore } from "$lib/stores/toast";
+  import {
+    WORKBENCH_EXAMPLES,
+    type WorkbenchExample,
+  } from "$lib/utils/workbench-examples";
   import { convertLocalCronToUtcForSubmission } from "$lib/utils/cron-display";
   import {
-    parseSSEEvents,
     renderMarkdown,
   } from "$lib/utils/plan-metadata.svelte";
 
@@ -38,24 +43,18 @@
     details: Record<string, unknown> | null;
   }
 
-  type StreamStatus = "idle" | "connecting" | "open" | "closed" | "error";
   type ResultTab = "synthesis" | "artifacts" | "trace";
 
   const MAX_FILES = 5;
   const EXECUTION_BOOTSTRAP_INTERVAL_MS = 2000;
   const MAX_EXECUTION_BOOTSTRAP_ATTEMPTS = 15;
-  const STREAM_RETRY_DELAY_MS = 1500;
-  const MAX_STREAM_RETRY_ATTEMPTS = 6;
-  const STREAM_RETRYABLE_HTTP_STATUSES = new Set([
-    404, 409, 425, 429, 502, 503, 504,
-  ]);
 
   let { data, form } = $props();
 
   let goalText = $state("");
   let clarificationResponse = $state("");
   let selectedFiles = $state<File[]>([]);
-  let selectedAgentName = $state("DecomposerV8");
+  let selectedAgentName = $state(data.defaultAgentName);
   let provider = $state("");
   let model = $state("");
   let showAdvanced = $state(false);
@@ -69,17 +68,6 @@
   let clarificationGoalText = $state("");
 
   let streamExecutionId = $state<string | null>(null);
-  let streamStatus = $state<StreamStatus>("idle");
-  let streamEvents = $state<
-    {
-      id: number;
-      timestamp: string;
-      type: string;
-      data: string;
-      summary: string;
-    }[]
-  >([]);
-  let streamAbort: AbortController | null = null;
   let submitAbort: AbortController | null = null;
 
   let activeTab = $state<ResultTab>("synthesis");
@@ -93,13 +81,17 @@
   let formError = $state<string | null>(null);
   let executionBootstrapAttempts = $state(0);
   let executionBootstrapDagId = $state<string | null>(null);
+  let clarificationSetByForm = $state(false);
 
   let fileInput = $state<HTMLInputElement | null>(null);
   let artifactForm = $state<HTMLFormElement | null>(null);
   let traceForm = $state<HTMLFormElement | null>(null);
   let lastHandledFormKey = $state<string | null>(null);
-  let eventsExpanded = $state(false);
-  let eventFormat = $state<"json" | "text">("text");
+  let emptyStateExamples = $state<WorkbenchExample[]>(
+    WORKBENCH_EXAMPLES.slice(0, 4),
+  );
+  let selectedExample = $state<WorkbenchExample | null>(null);
+  let showExampleModal = $state(false);
 
   let agentNames = $derived((data.agentNames ?? []) as string[]);
   let pageError = $derived((data.error as string | null) ?? null);
@@ -110,6 +102,23 @@
     return Number.isFinite(parsed) ? parsed : 0;
   }
 
+  function pickRandomExamples(
+    examples: WorkbenchExample[],
+    count: number,
+  ): WorkbenchExample[] {
+    const shuffled = [...examples];
+    for (let i = shuffled.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled.slice(0, Math.min(count, shuffled.length));
+  }
+
+  function openExampleModal(example: WorkbenchExample): void {
+    selectedExample = example;
+    showExampleModal = true;
+  }
+
   let executions = $derived.by(() => {
     const list = [...(((data.executions ?? []) as ExecutionView[]) ?? [])];
     list.sort((a, b) => toTimestamp(b.startedAt) - toTimestamp(a.startedAt));
@@ -117,10 +126,7 @@
   });
 
   let latestExecution = $derived(executions[0] ?? null);
-  let isClarificationMode = $derived(
-    Boolean(currentDagId && clarificationQuery),
-  );
-  let hasStream = $derived(streamStatus !== "idle" || streamEvents.length > 0);
+  let isClarificationMode = $derived(Boolean(clarificationQuery));
 
   let currentArtifacts = $derived.by(() => {
     const executionId = latestExecution?.id;
@@ -169,18 +175,6 @@
   });
 
   let resultHtml = $derived(renderMarkdown(resultMarkdown));
-
-  const streamLabels: Record<
-    StreamStatus,
-    { label: string; icon: string; color: string }
-  > = {
-    idle: { label: "Ready", icon: "○", color: "#94a3b8" },
-    connecting: { label: "Connecting...", icon: "◌", color: "#f59e0b" },
-    open: { label: "Streaming", icon: "●", color: "#10b981" },
-    closed: { label: "Complete", icon: "✓", color: "#6b7280" },
-    error: { label: "Error", icon: "✕", color: "#ef4444" },
-  };
-  let streamLabel = $derived(streamLabels[streamStatus]);
 
   const executionStatusBadges: Record<string, { bg: string; text: string }> = {
     pending: { bg: "#fef3c7", text: "#92400e" },
@@ -243,120 +237,7 @@
     if (typeof total !== "number") return "—";
     return total.toLocaleString();
   }
-  const TOOL_ICONS: Record<string, string> = {
-    writeFile: "📄",
-    readFile: "📖",
-    inference: "✨",
-    webSearch: "🔎",
-    fetchURLs: "🌐",
-    fetchPage: "🌐",
-    readEmail: "📧",
-    sendEmail: "✉️",
-    default: "🛠️",
-  };
-  function extractDomain(url: string): string {
-    try {
-      const u = new URL(url);
-      return u.host + u.pathname;
-    } catch {
-      return url;
-    }
-  }
-  function fitLine(s: string, max = 80): string {
-    return s.length <= max ? s : s.slice(0, max - 1) + "…";
-  }
 
-  function extractEventSummary(_sseType: string, raw: string): string {
-    // The backend sends the full ExecutionEvent as the SSE data payload
-    // (no SSE `event:` line), so _sseType is always 'message'.
-    // Parse the ExecutionEvent to get the real type and nested data.
-    let envelope: Record<string, unknown> = {};
-    try {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed === "object" && parsed !== null)
-        envelope = parsed as Record<string, unknown>;
-    } catch {
-      /* not JSON */
-    }
-
-    const type = (envelope.type as string) ?? _sseType;
-    const d = (
-      typeof envelope.data === "object" && envelope.data !== null
-        ? envelope.data
-        : {}
-    ) as Record<string, unknown>;
-    const err = (
-      typeof envelope.error === "object" && envelope.error !== null
-        ? envelope.error
-        : {}
-    ) as Record<string, unknown>;
-    const icon = TOOL_ICONS[(d.tool as string) ?? ""] ?? TOOL_ICONS.default;
-    switch (type) {
-      case "execution:started":
-        return `🚀 Execution started (${d.total ?? "?"} tasks)`;
-      case "execution:completed":
-        return fitLine(
-          `🏁 ${d.status ?? "done"} — ${d.completedTasks ?? 0} done, ${d.failedTasks ?? 0} failed (${(((d.durationMs as number) ?? 0) / 1000).toFixed(1)}s)`,
-        );
-      case "execution:failed":
-        return fitLine(
-          `💥 Execution failed — ${(err.message as string) ?? ""}`,
-        );
-      case "execution:suspended":
-        return `⏸️ Execution suspended`;
-      case "execution:wave_started":
-        return `🌊 Wave ${d.wave ?? "?"} ── ${d.parallel ?? "?"} task${(d.parallel as number) > 1 ? "s" : ""} in parallel`;
-      case "execution:wave_completed":
-        return fitLine(
-          `🌊 Wave ${d.wave ?? "?"} done ── ${d.completedTasks ?? "?"}/${d.totalTasks ?? "?"} tasks (${(((d.durationMs as number) ?? 0) / 1000).toFixed(1)}s)`,
-        );
-      case "execution:task_started": {
-        //const icon = TOOL_ICONS[(d.tool as string) ?? ''] ?? TOOL_ICONS.default;
-        const desc = (d.thought ?? d.description ?? d.tool ?? "") as string;
-        return fitLine(`${icon} 🔄 ${d.taskId ?? ""} ${desc}`);
-      }
-      case "execution:task_progress": {
-        const msg = (d.message ?? "") as string;
-        const urlMatch = msg.match(
-          /url["']?\s*:\s*["']?(https?:\/\/[^\s"'}\]]+)/i,
-        );
-        const progressMsg = urlMatch
-          ? `Fetching ${extractDomain(urlMatch[1])}`
-          : msg;
-        return fitLine(`${icon} 🔄 ${d.taskId ?? ""} ${progressMsg}`);
-      }
-      case "execution:task_completed":
-        return `${icon} ✅ ${d.taskId ?? ""} completed (${(((d.durationMs as number) ?? 0) / 1000).toFixed(1)}s)`;
-      case "execution:task_failed":
-        return fitLine(
-          `❌ ✘ ${d.taskId ?? ""} failed: ${(err.message as string) ?? ""}`,
-        );
-      case "execution:synthesis_started":
-        return "🧪 🔄 Synthesising final result…";
-      case "execution:synthesis_completed":
-        return `🧪 ✅ Synthesis done (${(((d.durationMs as number) ?? 0) / 1000).toFixed(1)}s)`;
-      default: {
-        const label = (d.message ?? d.description ?? "") as string;
-        return label ? fitLine(label) : type;
-      }
-    }
-  }
-  function shouldRetryStreamStatus(status: number): boolean {
-    return STREAM_RETRYABLE_HTTP_STATUSES.has(status);
-  }
-  function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
-    return new Promise((resolve) => {
-      const timeout = setTimeout(() => {
-        signal.removeEventListener("abort", onAbort);
-        resolve();
-      }, ms);
-      const onAbort = () => {
-        clearTimeout(timeout);
-        resolve();
-      };
-      signal.addEventListener("abort", onAbort, { once: true });
-    });
-  }
   function resetSelectedFiles(): void {
     selectedFiles = [];
     if (fileInput) fileInput.value = "";
@@ -475,8 +356,23 @@
     localUtcOffsetMinutes = -new Date().getTimezoneOffset();
   });
   $effect(() => {
+    if (typeof window === "undefined") return;
+    emptyStateExamples = pickRandomExamples(WORKBENCH_EXAMPLES, 4);
+  });
+  $effect(() => {
     currentDagId = (data.dagId as string | null) ?? null;
-    clarificationQuery = (data.clarificationQuery as string | null) ?? null;
+    const incoming = (data.clarificationQuery as string | null) ?? null;
+    if (clarificationSetByForm) {
+      if (incoming) {
+        console.log('[data sync] server caught up, clearing guard');
+        clarificationSetByForm = false;
+      } else {
+        console.log('[data sync] skipping overwrite — clarificationSetByForm is true');
+      }
+      return;
+    }
+    console.log('[data sync] setting clarificationQuery from data:', incoming);
+    clarificationQuery = incoming;
     clarificationGoalText = (data.clarificationGoalText as string) ?? "";
   });
   $effect(() => {
@@ -519,6 +415,7 @@
       payload?: Record<string, unknown>;
       error?: string;
     };
+    console.log('[form effect] incoming:', JSON.stringify(incoming, null, 2));
     const key = `${incoming.action ?? "none"}:${incoming.status ?? "none"}:${incoming.dagId ?? ""}:${incoming.executionId ?? ""}:${incoming.error ?? ""}`;
     if (lastHandledFormKey === key) return;
     lastHandledFormKey = key;
@@ -535,6 +432,7 @@
       incoming.action === "createExecute" ||
       incoming.action === "resumeClarification"
     ) {
+      console.log('[form effect] handling action:', incoming.action, 'status:', incoming.status, 'clarificationQuery:', incoming.clarificationQuery);
       isSubmittingTask = false;
       isSubmittingClarification = false;
       formError = null;
@@ -548,13 +446,17 @@
         });
       }
       clarificationQuery = incoming.clarificationQuery ?? null;
+      if (clarificationQuery) {
+        clarificationSetByForm = true;
+      }
+      console.log('[form effect] set clarificationQuery:', clarificationQuery, 'isClarificationMode:', Boolean(clarificationQuery));
       if (incoming.executionId) {
         streamExecutionId = incoming.executionId;
         activeTab = "synthesis";
         executionBootstrapAttempts = 0;
       } else if (incoming.dagId && !incoming.clarificationQuery)
         void invalidateAll();
-      if (incoming.status === "success" && !incoming.executionId)
+      if (incoming.status === "success" && !incoming.executionId && !incoming.clarificationQuery)
         invalidateAll();
       toastStore.addToast({
         variant: "success",
@@ -580,143 +482,9 @@
       isLoadingTrace = false;
     }
   });
-  $effect(() => {
-    if (typeof window === "undefined") return;
-    if (!streamExecutionId) {
-      streamStatus = "idle";
-      streamEvents = [];
-      if (streamAbort) {
-        streamAbort.abort();
-        streamAbort = null;
-      }
-      return;
-    }
-    if (streamAbort) {
-      streamAbort.abort();
-      streamAbort = null;
-    }
-    const controller = new AbortController();
-    streamAbort = controller;
-    streamStatus = "connecting";
-    streamEvents = [];
-    const url = `/api/v2/executions/${streamExecutionId}/events?format=${eventFormat}`;
-    (async () => {
-      let streamAttempt = 0;
-      while (!controller.signal.aborted) {
-        try {
-          const response = await fetch(url, { signal: controller.signal });
-          if (!response.ok || !response.body) {
-            const retryable = shouldRetryStreamStatus(response.status);
-            if (retryable && streamAttempt < MAX_STREAM_RETRY_ATTEMPTS) {
-              streamAttempt += 1;
-              streamStatus = "connecting";
-              await waitForRetry(STREAM_RETRY_DELAY_MS, controller.signal);
-              continue;
-            }
-            if (retryable) {
-              streamStatus = "closed";
-              await invalidateAll();
-              return;
-            }
-            streamStatus = "error";
-            streamExecutionId = null;
-            await invalidateAll();
-            return;
-          }
-          streamStatus = "open";
-          streamAttempt = 0;
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let sseBuffer = "";
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            const chunk = decoder.decode(value, { stream: true });
-            const { events, remaining } = parseSSEEvents(chunk, sseBuffer);
-            sseBuffer = remaining;
-            for (const event of events) {
-              let formatted = event.data;
-              let realType = event.type;
-              try {
-                const parsed = JSON.parse(event.data);
-                formatted = JSON.stringify(parsed, null, 2);
-                if (
-                  typeof parsed === "object" &&
-                  parsed !== null &&
-                  typeof parsed.type === "string"
-                ) {
-                  realType = parsed.type;
-                }
-              } catch {
-                formatted = event.data;
-              }
-              const summary = extractEventSummary(event.type, event.data);
-              streamEvents = [
-                {
-                  id: streamEvents.length + 1,
-                  timestamp: new Date().toLocaleTimeString(),
-                  type: realType,
-                  data: formatted,
-                  summary,
-                },
-                ...streamEvents,
-              ].slice(0, 50);
-            }
-          }
-          streamStatus = "closed";
-          await invalidateAll();
-          return;
-        } catch (err) {
-          if (err instanceof DOMException && err.name === "AbortError") {
-            streamStatus = "closed";
-            return;
-          }
-          if (streamAttempt < MAX_STREAM_RETRY_ATTEMPTS) {
-            streamAttempt += 1;
-            streamStatus = "connecting";
-            await waitForRetry(STREAM_RETRY_DELAY_MS, controller.signal);
-            continue;
-          }
-          streamStatus = "closed";
-          await invalidateAll();
-          return;
-        }
-      }
-    })();
-    return () => {
-      controller.abort();
-      if (streamAbort === controller) streamAbort = null;
-    };
-  });
 </script>
 
 <div class="wb2-root">
-  <!-- Top Bar -->
-  <div class="wb2-topbar">
-    <div class="flex items-center gap-3">
-      <h1 class="text-xl font-bold sm:text-2xl" style="color: var(--color-text);">
-        Workbench
-      </h1>
-      <span
-        class="flex items-center gap-1.5 text-xs font-mono"
-        style="color: {streamLabel.color};"
-      >
-        {streamLabel.icon}
-        {streamLabel.label}
-      </span>
-    </div>
-    <div class="flex items-center gap-3">
-      {#if currentDagId}
-        <a
-          href="/runs/{currentDagId}"
-          class="text-sm font-medium"
-          style="color: var(--color-primary);">History →</a
-        >
-      {/if}
-      <a href="/plans" class="text-sm" style="color: var(--color-text-secondary);">Plans</a>
-    </div>
-  </div>
-
   <!-- Timeline -->
   <div class="wb2-timeline">
     {#if pageError}
@@ -725,14 +493,39 @@
       </div>
     {/if}
 
-    {#if !latestExecution && !hasStream && !isClarificationMode}
+    {#if !latestExecution && !streamExecutionId && !isClarificationMode}
       <div class="wb2-empty-state">
+        <img
+          src={desiIconAnimPulse}
+          alt="Desi animated icon"
+          class="wb2-empty-icon"
+        />
         <p class="text-2xl font-bold sm:text-3xl" style="color: var(--color-text-secondary);">
           What would you like to do?
         </p>
         <p class="mt-2 text-sm" style="color: var(--color-text-secondary);">
-          Describe a task below to get started.
+          Describe a task to get started.
         </p>
+
+        <div class="wb2-example-grid" aria-label="Example tasks">
+          {#each emptyStateExamples as example}
+            <button
+              type="button"
+              class="wb2-example-card"
+              onclick={() => {
+                openExampleModal(example);
+              }}
+              aria-label={`Open example: ${example.title}`}
+            >
+              <span
+                aria-hidden="true"
+                class="wb2-example-icon"
+                style={`--wb2-example-icon-url: url(${desiIcon});`}
+              ></span>
+              <span>{example.title}</span>
+            </button>
+          {/each}
+        </div>
       </div>
     {/if}
 
@@ -757,101 +550,11 @@
     {/if}
 
     <!-- Live Events Section -->
-    {#if hasStream}
-      <div class="wb2-card">
-        <div class="mb-3 flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <p class="text-sm font-semibold">Live Events</p>
-            <span class="font-mono text-xs" style="color: var(--color-text-secondary);"
-              >{streamEvents.length}</span
-            >
-            <select
-              class="font-mono rounded border px-1 py-0.5 text-xs"
-              style="background: #27272a; border-color: #3f3f46; color: #d4d4d8;"
-              bind:value={eventFormat}
-            >
-              <option value="json">JSON</option>
-              <option value="text">Text</option>
-            </select>
-          </div>
-          <button
-            type="button"
-            class="wb2-icon-btn"
-            onclick={() => {
-              eventsExpanded = !eventsExpanded;
-            }}
-            aria-label="Toggle events"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              {#if eventsExpanded}
-                <path d="m18 15-6-6-6 6" />
-              {:else}
-                <path d="m6 9 6 6 6-6" />
-              {/if}
-            </svg>
-          </button>
-        </div>
-        {#if eventsExpanded}
-          <div class="max-h-96 space-y-1 overflow-y-auto">
-            {#each streamEvents as event}
-              <details
-                class="wb2-event-bubble"
-                style="display: block; cursor: pointer;"
-              >
-                <summary class="flex items-center gap-2">
-                  <span class="font-mono text-[0.65rem]" style="color: var(--color-text-secondary);"
-                    >{event.timestamp}</span
-                  >
-                  <span class="text-[0.7rem]" style="color: var(--color-text-secondary);"
-                    >{event.summary}</span
-                  >
-                </summary>
-                <pre
-                  class="font-mono mt-1 max-h-32 overflow-auto text-[0.65rem]"
-                  style="color: var(--color-text-secondary); white-space: pre-wrap; word-break: break-all;">{event.data}</pre>
-              </details>
-            {/each}
-          </div>
-        {:else}
-          <div class="flex flex-wrap">
-            {#each streamEvents.slice(0, 8) as event}
-              <div class="wb2-event-bubble">
-                <span class="font-mono text-[0.65rem]" style="color: var(--color-text-secondary);"
-                  >{event.timestamp}</span
-                >
-                <span
-                  class="text-[0.7rem]"
-                  style="color: #d4d4d8; max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
-                  >{event.summary}</span
-                >
-              </div>
-            {/each}
-            {#if streamEvents.length > 8}
-              <button
-                type="button"
-                class="wb2-event-bubble"
-                style="cursor: pointer; color: #6366f1;"
-                onclick={() => {
-                  eventsExpanded = true;
-                }}
-              >
-                +{streamEvents.length - 8} more
-              </button>
-            {/if}
-          </div>
-        {/if}
-      </div>
-    {/if}
+    <LiveEventsPanel
+      executionId={streamExecutionId}
+      showFormatToggle={true}
+      onStreamEnd={() => { invalidateAll(); }}
+    />
 
     <!-- Results Section -->
     {#if latestExecution}
@@ -1040,7 +743,7 @@
           <div class="wb2-input-wrapper">
             <textarea
               name="userResponse"
-              rows="1"
+              rows="8"
               bind:value={clarificationResponse}
               placeholder="Type your clarification..."
               class="wb2-textarea"
@@ -1357,6 +1060,24 @@
   >
     <input type="hidden" name="executionId" value={latestExecution?.id ?? ""} />
   </form>
+
+  <Modal
+    bind:open={showExampleModal}
+    size="md"
+    onclose={() => {
+      selectedExample = null;
+    }}
+  >
+    {#snippet header()}
+      <h3 class="text-lg font-semibold" style="color: var(--color-text);">
+        {selectedExample?.title ?? "Example"}
+      </h3>
+    {/snippet}
+
+    <p class="text-sm leading-relaxed" style="color: var(--color-text-secondary);">
+      {selectedExample?.text ?? ""}
+    </p>
+  </Modal>
 </div>
 
 <style>
@@ -1366,14 +1087,6 @@
     color: var(--color-text);
     display: flex;
     flex-direction: column;
-  }
-
-  .wb2-topbar {
-    padding: 14px 24px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border-bottom: 1px solid var(--color-border);
   }
 
   .wb2-timeline {
@@ -1407,21 +1120,6 @@
       opacity: 1;
       transform: translateY(0);
     }
-  }
-
-  .wb2-event-bubble {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: var(--color-bg-secondary);
-    border-radius: 10px;
-    padding: 6px 12px;
-    margin: 3px 4px;
-    font-size: 0.75rem;
-    transition: background 0.15s;
-  }
-  .wb2-event-bubble:hover {
-    background: var(--color-border);
   }
 
   .wb2-composer {
@@ -1614,6 +1312,70 @@
     justify-content: center;
     padding: 80px 20px;
     text-align: center;
+  }
+
+  .wb2-empty-icon {
+    width: clamp(88px, 12vw, 124px);
+    height: auto;
+    margin-bottom: 14px;
+  }
+
+  .wb2-example-grid {
+    margin-top: 24px;
+    width: 100%;
+    max-width: 660px;
+    display: grid;
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .wb2-example-card {
+    width: 100%;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-bg-secondary);
+    color: var(--color-text);
+    font-size: 0.85rem;
+    text-align: left;
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition:
+      transform 0.2s,
+      border-color 0.2s,
+      box-shadow 0.2s;
+    cursor: pointer;
+  }
+
+  .wb2-example-card:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+    box-shadow: var(--shadow-sm);
+  }
+
+  .wb2-example-icon {
+    width: 18px;
+    height: 18px;
+    display: inline-block;
+    flex-shrink: 0;
+    background-color: var(--color-text-secondary);
+    -webkit-mask: var(--wb2-example-icon-url) center / contain no-repeat;
+    mask: var(--wb2-example-icon-url) center / contain no-repeat;
+  }
+
+  :global(.dark) .wb2-example-icon {
+    background-color: color-mix(in srgb, var(--color-text) 88%, transparent);
+  }
+
+  .wb2-example-card:hover .wb2-example-icon {
+    background-color: var(--color-primary);
+  }
+
+  @media (min-width: 640px) {
+    .wb2-example-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   @keyframes wb2-spin {

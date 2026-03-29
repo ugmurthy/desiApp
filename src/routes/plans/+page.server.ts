@@ -3,9 +3,9 @@ import { redirect, fail } from '@sveltejs/kit';
 import { createApiClient } from '$lib/server/api';
 import { env } from '$env/dynamic/private';
 import {
-        enrichPlansWithScheduleDetails,
-        extractDags,
-        extractHasMore
+	enrichPlansWithScheduleDetails,
+	extractDags,
+	extractHasMore
 } from '$lib/server/plan-schedule';
 
 const API_STATUSES = ['pending', 'failed', 'success'] as const;
@@ -28,6 +28,23 @@ function parseDate(value: string | null, endOfDay = false): string | undefined {
 	return endOfDay ? `${value}T23:59:59Z` : `${value}T00:00:00Z`;
 }
 
+function getApiErrorMessage(error: unknown, fallback: string): string {
+	const data = (error as { response?: { data?: unknown } })?.response?.data;
+	if (typeof data === 'string' && data.trim()) return data;
+	if (typeof data === 'object' && data !== null) {
+		const message = (data as { message?: unknown }).message;
+		if (typeof message === 'string' && message.trim()) return message;
+	}
+
+	const message = (error as { message?: unknown })?.message;
+	return typeof message === 'string' && message.trim() ? message : fallback;
+}
+
+function getApiErrorStatus(error: unknown): number {
+	const status = (error as { response?: { status?: unknown } })?.response?.status;
+	return typeof status === 'number' && status >= 400 && status < 600 ? status : 500;
+}
+
 export const load: PageServerLoad = async ({ cookies, url }) => {
 	const token = cookies.get('auth_token');
 
@@ -44,20 +61,23 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 	const createdAfter = parseDate(rawCreatedAfter);
 	const createdBefore = parseDate(rawCreatedBefore, true);
 
-	const query = { status, createdAfter: rawCreatedAfter ?? undefined, createdBefore: rawCreatedBefore ?? undefined, limit, offset };
+	const search = sp.get('search')?.trim() || undefined;
+
+	const query = { status, search, createdAfter: rawCreatedAfter ?? undefined, createdBefore: rawCreatedBefore ?? undefined, limit, offset };
 
 	try {
 		const client = createApiClient(token);
 		const [result, agentsResult] = await Promise.all([
-                        client.dags.list({
-                                status: status as unknown as
-                                        | 'pending'
-                                        | 'active'
-                                        | 'paused'
-                                        | 'completed'
-                                        | 'failed'
-                                        | 'cancelled'
-                                        | undefined,
+		client.dags.list({
+				status: status as unknown as
+					| 'pending'
+					| 'active'
+					| 'paused'
+					| 'completed'
+					| 'failed'
+					| 'cancelled'
+					| undefined,
+				search,
 				createdAfter,
 				createdBefore,
 				limit,
@@ -74,7 +94,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
                         .map((a: { name?: string }) => a.name)
                         .filter((n: string | undefined): n is string => !!n);
 
-                return { plans, hasMore, query, agentNames, error: null };
+		return { plans, hasMore, query, agentNames, error: null };
 	} catch (err: unknown) {
 		const error = err as { response?: { data?: { message?: string } } };
 		return {

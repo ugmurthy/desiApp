@@ -37,11 +37,13 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 
 	const createdAfter = parseDate(sp.get('createdAfter'));
 	const createdBefore = parseDate(sp.get('createdBefore'), true);
+	const search = sp.get('search')?.trim() || undefined;
 
 	try {
 		const client = createApiClient(token);
 		const result = await client.dags.list({
 			status: status as 'pending' | 'failed' | undefined,
+			search,
 			createdAfter,
 			createdBefore,
 			limit,

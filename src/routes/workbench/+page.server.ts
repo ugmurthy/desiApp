@@ -243,13 +243,14 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 
                 if (!dagId) {
                         return {
-                                dagId: null,
-                                agentNames,
-                                clarificationQuery: null,
-                                clarificationGoalText: '',
-                                executions: [],
-                                activeExecutionId: null,
-                                error: null,
+                        	dagId: null,
+                        	agentNames,
+                        	defaultAgentName: env.DEFAULT_AGENT_NAME || 'DecomposerV9',
+                        	clarificationQuery: null,
+                        	clarificationGoalText: '',
+                        	executions: [],
+                        	activeExecutionId: null,
+                        	error: null,
                         };
                 }
 
@@ -263,24 +264,26 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
                 const executions = await loadExecutions(token, dagId);
 
                 return {
-                        dagId,
-                        agentNames,
-                        clarificationQuery,
-                        clarificationGoalText,
-                        executions,
-                        activeExecutionId: getActiveExecutionId(executions),
-                        error: null,
-                };
+                		dagId,
+                		agentNames,
+                		defaultAgentName: env.DEFAULT_AGENT_NAME || 'DecomposerV9',
+                		clarificationQuery,
+                		clarificationGoalText,
+                		executions,
+                		activeExecutionId: getActiveExecutionId(executions),
+                		error: null,
+                	};
         } catch (err: unknown) {
                 const error = err as { response?: { data?: { message?: string } } };
                 return {
                         dagId: null,
-                        agentNames: [],
-                        clarificationQuery: null,
-                        clarificationGoalText: '',
-                        executions: [],
-                        activeExecutionId: null,
-                        error: error.response?.data?.message || 'Failed to load workbench state',
+                        	agentNames: [],
+                        	defaultAgentName: env.DEFAULT_AGENT_NAME || 'DecomposerV9',
+                        	clarificationQuery: null,
+                        	clarificationGoalText: '',
+                        	executions: [],
+                        	activeExecutionId: null,
+                        	error: error.response?.data?.message || 'Failed to load workbench state',
                 };
         }
 };
@@ -344,6 +347,7 @@ export const actions: Actions = {
                 try {
                         const client = createApiClient(token, { timeout: 0 });
                         	const result = await client.dags.createExecute({ body });
+                        console.log('[createExecute] raw result:', JSON.stringify(result, null, 2));
                         const status = (result as { status?: string }).status;
                         const dagId = (result as { dagId?: string }).dagId ?? null;
                         const rawExecutionId =
@@ -354,25 +358,31 @@ export const actions: Actions = {
                         if (!executionId && dagId) {
                                 executionId = await resolveExecutionId(token, dagId);
                         }
-                        const clarificationQuery = (result as { clarificationQuery?: string }).clarificationQuery ?? null;
+                        const clarificationQuery =
+                        		(result as { clarificationQuery?: string }).clarificationQuery ??
+                        		(result as { clarification_query?: string }).clarification_query ??
+                        		null;
+                        console.log('[createExecute] parsed:', { status, dagId, executionId, clarificationQuery });
 
-                        if (status === 'pending' || status === 'clarification_needed') {
-                                return {
-                                        action: 'createExecute',
-                                        status: 'pending',
-                                        dagId,
-                                        executionId,
-                                        clarificationQuery,
-                                };
-                        }
+                        	if (status === 'pending' || status === 'clarification_needed' || status === 'clarification_required') {
+                        		console.log('[createExecute] returning PENDING path');
+                        		return {
+                        			action: 'createExecute',
+                        			status: 'pending',
+                        			dagId,
+                        			executionId,
+                        			clarificationQuery,
+                        		};
+                        	}
 
-                        return {
-                                action: 'createExecute',
-                                status: 'success',
-                                dagId,
-                                executionId,
-                                clarificationQuery,
-                        };
+                        	console.log('[createExecute] returning SUCCESS path');
+                        	return {
+                        		action: 'createExecute',
+                        		status: 'success',
+                        		dagId,
+                        		executionId,
+                        		clarificationQuery,
+                        	};
                 } catch (err: unknown) {
                 const error = err as { response?: { data?: { message?: string } } };
                 return fail(500, {
@@ -414,25 +424,45 @@ export const actions: Actions = {
                         if (!executionId) {
                                 executionId = await resolveExecutionId(token, dagId);
                         }
-                        const clarificationQuery = (result as { clarificationQuery?: string }).clarificationQuery ?? null;
+                        const clarificationQuery =
+                        	(result as { clarificationQuery?: string }).clarificationQuery ??
+                        	(result as { clarification_query?: string }).clarification_query ??
+                        	null;
 
-                        if (status === 'pending' || status === 'clarification_needed') {
-                                return {
-                                        action: 'resumeClarification',
-                                        status: 'pending',
-                                        dagId,
-                                        executionId,
-                                        clarificationQuery,
-                                };
-                        }
+                        	if (status === 'pending' || status === 'clarification_needed' || status === 'clarification_required') {
+                        		return {
+                        			action: 'resumeClarification',
+                        			status: 'pending',
+                        			dagId,
+                        			executionId,
+                        			clarificationQuery,
+                        		};
+                        	}
 
-                        return {
-                                action: 'resumeClarification',
-                                status: 'success',
-                                dagId,
-                                executionId,
-                                clarificationQuery,
-                        };
+                        	// No further clarification needed — execute the DAG and stream events
+                        	if (dagId && !executionId) {
+                        		try {
+                        			const execResult = await client.dags.execute({ id: dagId, body: {} });
+                        			const rawExecId =
+                        				(execResult as { executionId?: string }).executionId ??
+                        				(execResult as { id?: string }).id ??
+                        				null;
+                        			executionId = normalizeExecutionId(rawExecId);
+                        			if (!executionId) {
+                        				executionId = await resolveExecutionId(token, dagId);
+                        			}
+                        		} catch (execErr: unknown) {
+                        			console.error('[resumeClarification] execute failed:', execErr);
+                        		}
+                        	}
+
+                        	return {
+                        		action: 'resumeClarification',
+                        		status: 'success',
+                        		dagId,
+                        		executionId,
+                        		clarificationQuery,
+                        	};
                 } catch (err: unknown) {
                         const error = err as { response?: { data?: { message?: string } } };
                         return fail(500, {

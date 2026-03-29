@@ -10,7 +10,7 @@
     getStatusColor,
     type Plan,
   } from "$lib/utils/plan-metadata.svelte";
-  import RealtimeEventsPanel from "./RealtimeEventsPanel.svelte";
+  import { LiveEventsPanel } from "$lib/components";
   import PlanDeleteModal from "./PlanDeleteModal.svelte";
 
   let { data, form } = $props();

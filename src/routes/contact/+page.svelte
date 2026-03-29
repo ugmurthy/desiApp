@@ -69,7 +69,7 @@
 					</svg>
 					<h3 class="mb-2 font-semibold" style="color: var(--color-text);">Office</h3>
 					<p class="text-sm" style="color: var(--color-text-secondary);">
-						San Francisco, CA<br />United States
+						Bangalore, KA<br />India
 					</p>
 				</div>
 

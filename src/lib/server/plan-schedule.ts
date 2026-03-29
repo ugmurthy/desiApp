@@ -5,7 +5,7 @@ interface ScheduleDetails {
 }
 
 interface DagsServiceLike {
-        getScheduled(): Promise<Record<string, unknown>>;
+        getScheduled(options?: { signal?: AbortSignal }): Promise<Record<string, unknown>>;
         getById(params: { id: string }): Promise<Record<string, unknown>>;
 }
 
@@ -87,23 +87,30 @@ export function extractHasMore(result: Record<string, unknown>): boolean {
                 : false;
 }
 
-async function loadScheduledMap(client: ApiClientLike): Promise<Map<string, ScheduleDetails>> {
+function getScheduleDetails(dag: DagRecord): ScheduleDetails {
+        const cronSchedule = getString(dag.cronSchedule);
+        const timezone =
+                getString(dag.timezone) ??
+                getTimezoneFromMetadata(dag) ??
+                extractTimezoneFromDescription(getString(dag.scheduleDescription));
+        const scheduleActive = getBoolean(dag.scheduleActive) ?? Boolean(cronSchedule);
+
+        return { cronSchedule, timezone, scheduleActive };
+}
+
+async function loadScheduledMap(
+        client: ApiClientLike,
+        scheduledDags?: DagRecord[]
+): Promise<Map<string, ScheduleDetails>> {
         try {
-                const scheduledResult = await client.dags.getScheduled();
-                const scheduledDags = extractDags(scheduledResult);
+                const dags = scheduledDags ?? extractDags(await client.dags.getScheduled());
                 const scheduledById = new Map<string, ScheduleDetails>();
 
-                for (const dag of scheduledDags) {
+                for (const dag of dags) {
                         const id = getDagId(dag);
                         if (!id) continue;
 
-                        const cronSchedule = getString(dag.cronSchedule);
-                        const timezone =
-                                getString(dag.timezone) ??
-                                extractTimezoneFromDescription(getString(dag.scheduleDescription));
-                        const scheduleActive = getBoolean(dag.scheduleActive) ?? Boolean(cronSchedule);
-
-                        scheduledById.set(id, { cronSchedule, timezone, scheduleActive });
+                        scheduledById.set(id, getScheduleDetails(dag));
                 }
 
                 return scheduledById;
@@ -140,11 +147,12 @@ async function loadMissingTimezones(
 
 export async function enrichPlansWithScheduleDetails(
         client: ApiClientLike,
-        dags: DagRecord[]
+        dags: DagRecord[],
+        options?: { scheduledDags?: DagRecord[] }
 ): Promise<DagRecord[]> {
         if (dags.length === 0) return dags;
 
-        const scheduledById = await loadScheduledMap(client);
+        const scheduledById = await loadScheduledMap(client, options?.scheduledDags);
 
         const merged = dags.map((dag) => {
                 const id = getDagId(dag);
@@ -201,4 +209,10 @@ export async function enrichPlansWithScheduleDetails(
                         timezone: resolvedTimezone
                 };
         });
+}
+
+export async function loadScheduledPlans(client: ApiClientLike): Promise<DagRecord[]> {
+        const scheduledResult = await client.dags.getScheduled();
+        const scheduledDags = extractDags(scheduledResult);
+        return enrichPlansWithScheduleDetails(client, scheduledDags, { scheduledDags });
 }

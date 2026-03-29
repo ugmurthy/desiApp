@@ -11,4 +11,5 @@ vite.config.ts.timestamp-*
 src/desiClient
 loden.sh
 /tmp
+static/
 

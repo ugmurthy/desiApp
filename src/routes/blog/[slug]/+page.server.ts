@@ -70,10 +70,20 @@ export const load: PageServerLoad = async ({ params }) => {
 		}
 
 		const inlineMaths: Array<{ placeholder: string; raw: string }> = [];
-		const inlineMathRegex = /\$(\S(?:[^$]*?\S)?)\$/g;
+		// Keep inline math constrained to a single line and avoid common currency cases like $1.5M.
+		const inlineMathRegex = /\$(?![\d\s$])([^\n$]*?\S)\$(?!\d)/g;
 		while ((mathMatch = inlineMathRegex.exec(html)) !== null) {
+			if (mathMatch.index > 0 && html[mathMatch.index - 1] === '\\') {
+				continue;
+			}
+
+			const rawMath = mathMatch[1].trim();
+			if (rawMath.includes('<') || rawMath.includes('>')) {
+				continue;
+			}
+
 			const id = `__MATH_INLINE_${inlineMaths.length}__`;
-			inlineMaths.push({ placeholder: id, raw: mathMatch[1].trim() });
+			inlineMaths.push({ placeholder: id, raw: rawMath });
 			html = html.slice(0, mathMatch.index) + id + html.slice(mathMatch.index + mathMatch[0].length);
 			inlineMathRegex.lastIndex = mathMatch.index + id.length;
 		}

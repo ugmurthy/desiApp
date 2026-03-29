@@ -1,17 +1,16 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import desiIconAnimPulse from '$lib/assets/desi-icon-anim-pulse.svg';
 	import ThemeSwitcher from './ThemeSwitcher.svelte';
 	import MobileDrawer from './MobileDrawer.svelte';
 
 	const links = [
-		{ href: '/', label: 'Home' },
-		{ href: '/workbench', label: 'Workbench' },
-		{ href: '/costs', label: 'Costs' },
 		{ href: '/about', label: 'About' },
-		{ href: '/blog', label: 'Blog' },
-                { href: '/contact', label: 'Contact' }
-        ];
+		{ href: '/contact', label: 'Contact' },
+		{ href: '/plans', label: 'History' },
+		{ href: '/sched', label: 'Scheduled' }
+	];
 
 	let drawerOpen = $state(false);
 
@@ -28,9 +27,10 @@
         style="background-color: var(--color-bg); border-color: var(--color-border);"
 >
         <div class="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:h-16 sm:px-6 lg:px-8">
-                <a href="/plans" class="text-lg font-bold sm:text-xl" style="color: var(--color-primary);">
-                        desiApp
-                </a>
+                <a href="/workbench" class="inline-flex items-center gap-2 text-lg font-bold sm:text-xl" style="color: var(--color-primary);">
+                        <img src={desiIconAnimPulse} alt="" class="h-6 w-6 shrink-0 sm:h-7 sm:w-7" aria-hidden="true" />
+					desiApp
+				</a>
 
 		<div class="hidden items-center gap-1 md:flex">
 			{#each links as link}

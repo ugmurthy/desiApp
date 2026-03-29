@@ -3,25 +3,34 @@
   import { navigating } from "$app/stores";
   import { enhance } from "$app/forms";
   import { goto, invalidateAll } from "$app/navigation";
+
   import { tick } from "svelte";
-  import { Modal, Skeleton, Tooltip, DeepgramMicButton } from "$lib/components";
+  import { LiveEventsPanel, Modal, Skeleton, Tooltip, DeepgramMicButton } from "$lib/components";
   import { toastStore } from "$lib/stores/toast";
-  import { formatUtcCronScheduleForLocalDisplay } from "$lib/utils/cron-display";
-  import { parseSSEEvents } from "$lib/utils/plan-metadata.svelte";
+
+
   import PlanDeleteModal from "./[id]/PlanDeleteModal.svelte";
-  import favicon from "$lib/assets/favicon.ico";
 
   interface Plan {
     id: string;
     dagTitle: string;
     dagId?: string;
-    dagStatus: string;
+    dagStatus?: string;
     status?: string;
     createdAt: string;
     updatedAt?: string;
     cronSchedule?: string | null;
     timezone?: string | null;
     scheduleActive?: boolean;
+  }
+
+  interface PlansQuery {
+    status?: string;
+    search?: string;
+    createdAfter?: string;
+    createdBefore?: string;
+    limit?: number;
+    offset?: number;
   }
 
   let { data, form } = $props();
@@ -31,9 +40,15 @@
   let currentOffset = $state(0);
   let isLoadingMore = $state(false);
 
-  let query = $derived(data.query);
+  let query = $derived(data.query as PlansQuery);
+
   let serverPlans = $derived((data.plans ?? []) as Plan[]);
-  let allPlans = $derived([...serverPlans, ...extraPlans]);
+  let allPlans = $derived.by(() =>
+    dedupePlansById([
+      ...serverPlans,
+      ...extraPlans,
+    ]),
+  );
   let currentHasMore = $derived(extraHasMore ?? (data.hasMore ?? false));
 
   $effect(() => {
@@ -46,16 +61,10 @@
   });
 
   let searchQuery = $state("");
-  let committedSearch = $state("");
-  let filteredPlans = $derived(
-    committedSearch.trim() === ""
-      ? allPlans
-      : allPlans.filter((p) =>
-          (p.dagTitle ?? "")
-            .toLowerCase()
-            .includes(committedSearch.trim().toLowerCase()),
-        ),
-  );
+
+  $effect(() => {
+    searchQuery = query.search ?? "";
+  });
 
   async function loadMore() {
     if (isLoadingMore || !currentHasMore) return;
@@ -65,6 +74,7 @@
       sp.set("offset", String(currentOffset));
       sp.set("limit", String(query.limit));
       if (query.status) sp.set("status", query.status);
+      if (query.search) sp.set("search", query.search);
       if (query.createdAfter) sp.set("createdAfter", query.createdAfter);
       if (query.createdBefore) sp.set("createdBefore", query.createdBefore);
 
@@ -124,182 +134,12 @@
   let showDeleteConfirm = $state(false);
   let deletePlanId = $state<string | null>(null);
 
-  let localTimeZone = $state("UTC");
-  let localUtcOffsetMinutes = $state(0);
+
 
   let streamExecutionId = $state<string | null>(null);
-  let streamStatus = $state<
-    "idle" | "connecting" | "open" | "error" | "closed"
-  >("idle");
-  let streamEvents = $state<
-    { id: number; timestamp: string; type: string; data: string; summary: string }[]
-  >([]);
-  let streamAbort: AbortController | null = null;
   let submitAbort: AbortController | null = null;
-  let showStream = $derived(streamStatus !== "idle" || streamEvents.length > 0);
   let isClarificationMode = $derived(clarificationDagId !== null);
-  let eventsExpanded = $state(false);
 
-  const TOOL_ICONS: Record<string, string> = {
-    writeFile: '📄', readFile: '📖', inference: '✨', webSearch: '🔎',
-    fetchURLs: '🌐', fetchPage: '🌐', readEmail: '📧', sendEmail: '✉️', default: '🛠️',
-  };
-  function extractDomain(url: string): string {
-    try { const u = new URL(url); return u.host + u.pathname; } catch { return url; }
-  }
-  function fitLine(s: string, max = 80): string { return s.length <= max ? s : s.slice(0, max - 1) + '…'; }
-
-  function extractEventSummary(_sseType: string, raw: string): string {
-    let envelope: Record<string, unknown> = {};
-    try { const parsed = JSON.parse(raw); if (typeof parsed === 'object' && parsed !== null) envelope = parsed as Record<string, unknown>; } catch { /* not JSON */ }
-
-    const type = (envelope.type as string) ?? _sseType;
-    const d = (typeof envelope.data === 'object' && envelope.data !== null ? envelope.data : {}) as Record<string, unknown>;
-    const err = (typeof envelope.error === 'object' && envelope.error !== null ? envelope.error : {}) as Record<string, unknown>;
-
-    switch (type) {
-      case 'execution:started':
-        return `🚀 Execution started (${d.total ?? '?'} tasks)`;
-      case 'execution:completed':
-        return fitLine(`🏁 ${d.status ?? 'done'} — ${d.completedTasks ?? 0} done, ${d.failedTasks ?? 0} failed (${((d.durationMs as number ?? 0) / 1000).toFixed(1)}s)`);
-      case 'execution:failed':
-        return fitLine(`💥 Execution failed — ${(err.message as string) ?? ''}`);
-      case 'execution:suspended':
-        return `⏸️ Execution suspended`;
-      case 'execution:wave_started':
-        return `🌊 Wave ${d.wave ?? '?'} ── ${d.parallel ?? '?'} task${(d.parallel as number) > 1 ? 's' : ''} in parallel`;
-      case 'execution:wave_completed':
-        return fitLine(`🌊 Wave ${d.wave ?? '?'} done ── ${d.completedTasks ?? '?'}/${d.totalTasks ?? '?'} tasks (${((d.durationMs as number ?? 0) / 1000).toFixed(1)}s)`);
-      case 'execution:task_started': {
-        const icon = TOOL_ICONS[(d.tool as string) ?? ''] ?? TOOL_ICONS.default;
-        const desc = (d.thought ?? d.description ?? d.tool ?? '') as string;
-        return fitLine(`${icon} ⟳ ${d.taskId ?? ''} ${desc}`);
-      }
-      case 'execution:task_progress': {
-        const msg = (d.message ?? '') as string;
-        const urlMatch = msg.match(/url["']?\s*:\s*["']?(https?:\/\/[^\s"'}\]]+)/i);
-        const progressMsg = urlMatch ? `Fetching ${extractDomain(urlMatch[1])}` : msg;
-        return fitLine(`⏳ ⟳ ${d.taskId ?? ''} ${progressMsg}`);
-      }
-      case 'execution:task_completed':
-        return `✅ ✔ ${d.taskId ?? ''} completed (${((d.durationMs as number ?? 0) / 1000).toFixed(1)}s)`;
-      case 'execution:task_failed':
-        return fitLine(`❌ ✘ ${d.taskId ?? ''} failed: ${(err.message as string) ?? ''}`);
-      case 'execution:synthesis_started':
-        return '🧪 ⟳ Synthesising final result…';
-      case 'execution:synthesis_completed':
-        return `🧪 ✔ Synthesis done (${((d.durationMs as number ?? 0) / 1000).toFixed(1)}s)`;
-      default: {
-        const label = (d.message ?? d.description ?? '') as string;
-        return label ? fitLine(label) : type;
-      }
-    }
-  }
-
-  function dismissStream() {
-    if (streamAbort) {
-      streamAbort.abort();
-      streamAbort = null;
-    }
-    streamExecutionId = null;
-    streamStatus = "idle";
-    streamEvents = [];
-  }
-
-  $effect(() => {
-    if (typeof window === "undefined") return;
-    if (!streamExecutionId) return;
-
-    if (streamAbort) {
-      streamAbort.abort();
-      streamAbort = null;
-    }
-
-    const controller = new AbortController();
-    streamAbort = controller;
-    streamStatus = "connecting";
-    streamEvents = [];
-
-    const url = `/api/v2/executions/${streamExecutionId}/events`;
-
-    (async () => {
-      try {
-        const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok || !res.body) {
-          streamStatus = "error";
-          return;
-        }
-        streamStatus = "open";
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let sseBuffer = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          const { events, remaining } = parseSSEEvents(chunk, sseBuffer);
-          sseBuffer = remaining;
-
-          for (const evt of events) {
-            let formatted = evt.data;
-            let realType = evt.type;
-            try {
-              const parsed = JSON.parse(evt.data);
-              formatted = JSON.stringify(parsed, null, 2);
-              if (typeof parsed === 'object' && parsed !== null && typeof parsed.type === 'string') {
-                realType = parsed.type;
-              }
-            } catch {
-              formatted = evt.data;
-            }
-            const summary = extractEventSummary(evt.type, evt.data);
-            streamEvents = [
-              {
-                id: streamEvents.length + 1,
-                timestamp: new Date().toLocaleTimeString(),
-                type: realType,
-                data: formatted,
-                summary,
-              },
-              ...streamEvents,
-            ].slice(0, 50);
-          }
-        }
-        streamStatus = "closed";
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
-          streamStatus = "closed";
-        } else {
-          streamStatus = "error";
-        }
-      }
-    })();
-
-    return () => {
-      controller.abort();
-      streamStatus = "closed";
-      if (streamAbort === controller) streamAbort = null;
-    };
-  });
-
-  const streamBadgeColors: Record<
-    string,
-    { bg: string; text: string; label: string }
-  > = {
-    idle: { bg: "rgba(148, 163, 184, 0.1)", text: "#64748b", label: "Idle" },
-    connecting: {
-      bg: "rgba(234, 179, 8, 0.1)",
-      text: "#ca8a04",
-      label: "Connecting...",
-    },
-    open: { bg: "rgba(34, 197, 94, 0.1)", text: "#16a34a", label: "Live" },
-    error: { bg: "rgba(239, 68, 68, 0.1)", text: "#dc2626", label: "Error" },
-    closed: { bg: "rgba(148, 163, 184, 0.1)", text: "#64748b", label: "Done" },
-  };
-  let streamBadge = $derived(
-    streamBadgeColors[streamStatus] ?? streamBadgeColors.idle,
-  );
 
   $effect(() => {
     if (form && (form as { mode?: string }).mode === "loadClarification") {
@@ -408,6 +248,7 @@
       });
       invalidateAll();
     }
+
     if (form && (form as { action?: string }).action === "deletePlan") {
       if ((form as { status?: string }).status === "deleted") {
         toastStore.addToast({
@@ -452,6 +293,7 @@
 
   const statusColors: Record<string, { bg: string; text: string }> = {
     active: { bg: "rgba(34, 197, 94, 0.1)", text: "#16a34a" },
+    scheduled: { bg: "rgba(34, 197, 94, 0.1)", text: "#16a34a" },
     success: { bg: "rgba(34, 197, 94, 0.1)", text: "#16a34a" },
     pending: { bg: "rgba(234, 179, 8, 0.1)", text: "#ca8a04" },
     paused: { bg: "rgba(234, 179, 8, 0.1)", text: "#ca8a04" },
@@ -469,7 +311,9 @@
     );
   }
 
-  function formatDate(dateStr: string): string {
+  function formatDate(dateStr?: string | null): string {
+    if (!dateStr) return "—";
+
     try {
       return new Date(dateStr).toLocaleDateString("en-US", {
         year: "numeric",
@@ -481,18 +325,16 @@
     }
   }
 
-  function formatScheduleText(plan: Plan): { text: string; title: string } {
-    const cronSchedule = plan.cronSchedule?.trim();
-    if (!cronSchedule) {
-      return { text: "", title: "" };
-    }
+  function dedupePlansById(plans: Plan[]): Plan[] {
+    const seen = new Set<string>();
 
-    return formatUtcCronScheduleForLocalDisplay(
-      cronSchedule,
-      localUtcOffsetMinutes,
-      localTimeZone,
-    );
+    return plans.filter((plan) => {
+      if (!plan.id || seen.has(plan.id)) return false;
+      seen.add(plan.id);
+      return true;
+    });
   }
+
 
   function buildUrl(
     params: Record<string, string | number | undefined>,
@@ -514,6 +356,7 @@
   function statusFilterUrl(status: string): string {
     return buildUrl({
       status: status === "all" ? undefined : status,
+      search: query.search,
       createdAfter: query.createdAfter,
       createdBefore: query.createdBefore,
       limit: query.limit !== 20 ? query.limit : undefined,
@@ -530,15 +373,11 @@
     showDateFilters = !!(query.createdAfter || query.createdBefore);
   });
 
-  $effect(() => {
-    if (typeof window === "undefined") return;
-    localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Local time";
-    localUtcOffsetMinutes = -new Date().getTimezoneOffset();
-  });
 
   function applyDateFilter() {
     const url = buildUrl({
       status: query.status,
+      search: query.search,
       createdAfter: dateFrom || undefined,
       createdBefore: dateTo || undefined,
       limit: query.limit !== 20 ? query.limit : undefined,
@@ -552,21 +391,42 @@
     dateTo = "";
     const url = buildUrl({
       status: query.status,
+      search: query.search,
       limit: query.limit !== 20 ? query.limit : undefined,
       offset: undefined,
     });
     window.location.href = url;
   }
 
+  function commitSearch() {
+    const trimmed = searchQuery.trim();
+    const url = buildUrl({
+      status: query.status,
+      search: trimmed || undefined,
+      createdAfter: query.createdAfter,
+      createdBefore: query.createdBefore,
+      limit: query.limit !== 20 ? query.limit : undefined,
+      offset: undefined,
+    });
+    goto(url);
+  }
+
   function clearSearch() {
     searchQuery = "";
-    committedSearch = "";
+    const url = buildUrl({
+      status: query.status,
+      createdAfter: query.createdAfter,
+      createdBefore: query.createdBefore,
+      limit: query.limit !== 20 ? query.limit : undefined,
+      offset: undefined,
+    });
+    goto(url);
   }
 
   function handleSearchKeydown(e: KeyboardEvent) {
     if (e.key === "Enter") {
       e.preventDefault();
-      committedSearch = searchQuery.trim();
+      commitSearch();
     }
   }
 
@@ -801,7 +661,7 @@
         <Skeleton variant="card" height="4.5rem" />
       {/each}
     </div>
-  {:else if filteredPlans.length === 0 && !error}
+  {:else if allPlans.length === 0 && !error}
     <div
       class="flex flex-col items-center justify-center rounded-lg border py-16"
       style="border-color: var(--color-border);"
@@ -827,7 +687,7 @@
           y2="13"
         /><line x1="16" y1="17" x2="8" y2="17" />
       </svg>
-      {#if searchQuery.trim() && allPlans.length > 0}
+      {#if query.search}
         <p
           class="mt-4 text-lg font-medium"
           style="color: var(--color-text-secondary);"
@@ -857,10 +717,9 @@
     </div>
   {:else}
     <div class="space-y-2">
-      {#each filteredPlans as plan}
+      {#each allPlans as plan}
         {@const statusLabel = plan.status ?? plan.dagStatus ?? "unknown"}
-        {@const isScheduled = plan.scheduleActive ?? Boolean(plan.cronSchedule)}
-        {@const scheduleDisplay = formatScheduleText(plan)}
+
         <div
           class="flex items-center gap-3 rounded-lg border p-4 transition-colors hover:shadow-sm"
           style="border-color: var(--color-border); background-color: var(--color-bg);"
@@ -902,11 +761,7 @@
             {/if}
             <div class="mt-1 flex items-center gap-2 text-xs" style="color: var(--color-text-secondary);">
               <span class="shrink-0">Created {formatDate(plan.createdAt)}</span>
-              {#if isScheduled}
-                <span class="ml-auto truncate text-right" title={scheduleDisplay.title}>
-                  {scheduleDisplay.text}
-                </span>
-              {/if}
+
             </div>
           </div>
           <div class="flex shrink-0 items-center gap-1">
@@ -1049,299 +904,193 @@
   >
     <input type="hidden" name="dagId" value={clarificationDagId ?? ""} />
   </form>
-  <Modal bind:open={showComposer} size="lg">
-    {#snippet header()}
-      <div class="flex flex-col items-center justify-center">
-        <div class="flex items-center gap-2">
-          <img src={favicon} alt="Desi" class="h-8 w-8" />
-          <span class="text-2xl font-bold" style="color: var(--color-text);">Desi</span>
-        </div>
-        {#if isClarificationMode}
-          <p class="mt-1 text-xs" style="color: var(--color-text-secondary);">
-            Clarification Required
-          </p>
-        {/if}
-      </div>
-    {/snippet}
-    <div class="space-y-4">
-      {#if showStream}
-        <div
-          class="rounded-lg border"
-          style="border-color: var(--color-border); background-color: var(--color-bg-secondary);"
-        >
-          <div class="flex items-center justify-between px-3 py-2">
-            <div class="flex items-center gap-2">
-              <span
-                class="text-xs font-semibold uppercase tracking-wide"
-                style="color: var(--color-text-secondary);"
-              >
-                Live Events
-              </span>
-              <span class="font-mono text-xs" style="color: var(--color-text-secondary);">{streamEvents.length}</span>
-              <span
-                class="rounded-full px-2 py-0.5 text-[10px] font-medium"
-                style="background-color: {streamBadge.bg}; color: {streamBadge.text};"
-              >
-                {streamBadge.label}
-              </span>
-            </div>
-            <div class="flex items-center gap-1">
-              <button
-                type="button"
-                onclick={() => { eventsExpanded = !eventsExpanded; }}
-                class="rounded p-1 transition-colors hover:opacity-70"
-                style="color: var(--color-text-secondary);"
-                aria-label="Toggle events"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  {#if eventsExpanded}
-                    <path d="m18 15-6-6-6 6"/>
-                  {:else}
-                    <path d="m6 9 6 6 6-6"/>
-                  {/if}
-                </svg>
-              </button>
-              <button
-                type="button"
-                onclick={dismissStream}
-                class="rounded p-0.5 transition-colors hover:opacity-70"
-                style="color: var(--color-text-secondary);"
-                aria-label="Dismiss execution events"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
-              </button>
-            </div>
-          </div>
-          <div class="px-3 pb-2">
-            {#if streamEvents.length === 0}
-              <p
-                class="py-2 text-xs italic"
-                style="color: var(--color-text-secondary);"
-              >
-                Waiting for events...
+  {#if showComposer}
+    <div class="plans-wb-overlay">
+      <div class="plans-wb-root">
+        <div class="plans-wb-timeline">
+          <!-- Clarification Card -->
+          {#if clarificationQuery}
+            <div class="plans-wb-clarification-card">
+              <p class="mb-1 text-xs font-semibold uppercase tracking-wider" style="color: #92400e;">
+                Clarification Needed
               </p>
-            {:else if eventsExpanded}
-              <div class="max-h-64 space-y-1 overflow-y-auto">
-                {#each streamEvents as event}
-                  <details class="rounded-lg px-3 py-1.5" style="background-color: var(--color-bg); cursor: pointer;">
-                    <summary class="flex items-center gap-2">
-                      <span class="shrink-0 font-mono text-[0.65rem]" style="color: var(--color-text-secondary);">{event.timestamp}</span>
-                      <span class="text-[0.7rem]" style="color: var(--color-text);">{event.summary}</span>
-                    </summary>
-                    <pre class="mt-1 max-h-32 overflow-auto font-mono text-[0.65rem]" style="color: var(--color-text-secondary); white-space: pre-wrap; word-break: break-all;">{event.data}</pre>
-                  </details>
-                {/each}
-              </div>
-            {:else}
-              <div class="flex flex-wrap gap-1">
-                {#each streamEvents.slice(0, 6) as event}
-                  <div
-                    class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5"
-                    style="background-color: var(--color-bg); font-size: 0.75rem;"
-                  >
-                    <span class="shrink-0 font-mono text-[0.65rem]" style="color: var(--color-text-secondary);">{event.timestamp}</span>
-                    <span class="text-[0.7rem]" style="color: var(--color-text); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{event.summary}</span>
-                  </div>
-                {/each}
-                {#if streamEvents.length > 6}
-                  <button
-                    type="button"
-                    class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[0.7rem]"
-                    style="background-color: var(--color-bg); color: var(--color-primary); cursor: pointer;"
-                    onclick={() => { eventsExpanded = true; }}
-                  >
-                    +{streamEvents.length - 6} more
-                  </button>
-                {/if}
-              </div>
-            {/if}
-          </div>
+              <p class="text-sm leading-relaxed" style="color: #78350f;">
+                {clarificationQuery}
+              </p>
+              {#if clarificationGoalText}
+                <p class="font-mono mt-2 text-xs" style="color: #a16207;">
+                  {clarificationGoalText}
+                </p>
+              {/if}
+            </div>
+          {:else if isClarifying}
+            <p class="text-sm italic" style="color: var(--color-text-secondary);">
+              Loading clarification...
+            </p>
+          {:else if isClarificationMode}
+            <p class="text-sm italic" style="color: var(--color-text-secondary);">
+              Clarification details are unavailable.
+            </p>
+          {/if}
+
+          <!-- Live Events -->
+          <LiveEventsPanel
+            executionId={streamExecutionId}
+            onDismiss={() => { streamExecutionId = null; }}
+          />
         </div>
-      {/if}
-      {#if clarificationQuery}
-        <div
-          class="rounded-lg border p-3"
-          style="border-color: var(--color-primary); background-color: rgba(99, 102, 241, 0.05);"
-        >
-          <p
-            class="mb-1 text-xs font-semibold uppercase tracking-wide"
-            style="color: var(--color-primary);"
-          >
-            Clarification Needed
-          </p>
-          <p class="text-sm" style="color: var(--color-text);">
-            {clarificationQuery}
-          </p>
-        </div>
-      {:else if isClarifying}
-        <p class="text-sm italic" style="color: var(--color-text-secondary);">
-          Loading clarification...
-        </p>
-      {:else if isClarificationMode}
-        <p class="text-sm italic" style="color: var(--color-text-secondary);">
-          Clarification details are unavailable.
-        </p>
-      {/if}
-      <form
-        method="POST"
-        action="?/{isClarificationMode ? 'resumeClarification' : formAction}"
-        use:enhance={({ cancel }) => {
-          const controller = new AbortController();
-          submitAbort = controller;
-          isSubmitting = true;
-          return async ({ update, result }) => {
-            submitAbort = null;
-            isSubmitting = false;
-            await update({ reset: false });
-          };
-        }}
-        class="space-y-3"
-      >
-        {#if isClarificationMode}
-          <input type="hidden" name="dagId" value={clarificationDagId ?? ""} />
-          <textarea
-            id="clarification-goal"
-            value={clarificationGoalText + "\n" + clarificationResponse}
-            rows="4"
-            readonly
-            class="w-full resize-none rounded-lg border px-3 py-2 text-sm"
-            style="background-color: var(--color-bg-secondary); border-color: var(--color-border); color: var(--color-text);"
-          ></textarea>
-          <textarea
-            id="clarification-response"
-            name="userResponse"
-            bind:value={clarificationResponse}
-            placeholder="Provide the clarification response..."
-            rows="4"
-            onkeydown={handleKeydown}
-            disabled={isSubmitting}
-            class="w-full resize-none rounded-lg border px-3 py-2 text-sm"
-            style="background-color: var(--color-bg); border-color: var(--color-primary); color: var(--color-text);"
-          ></textarea>
-          <button
-            type="submit"
-            disabled={isSubmitting ||
-              !clarificationResponse.trim() ||
-              isClarifying}
-            class="rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
-            style="background-color: var(--color-primary); color: #ffffff;"
-          >
-            {#if isSubmitting}
-              <svg
-                class="inline h-4 w-4 animate-spin"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                ><circle
-                  class="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  stroke-width="4"
-                ></circle><path
-                  class="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                ></path></svg
+
+        <!-- Composer (pinned bottom) -->
+        <div class="plans-wb-composer">
+          <div class="plans-wb-composer-inner">
+            <!-- Close button -->
+            <div class="mb-2 flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wide" style="color: var(--color-text-secondary);">
+                {isClarificationMode ? 'Clarification Required' : 'New Plan'}
+              </span>
+              <button
+                type="button"
+                class="plans-wb-icon-btn"
+                onclick={() => { showComposer = false; streamExecutionId = null; }}
+                aria-label="Close composer"
               >
-            {:else}
-              Submit Clarification
-            {/if}
-          </button>
-        {:else}
-          <input type="hidden" name="agentName" value={selectedAgentName} />
-          <div
-            class="flex items-center gap-2 rounded-full border px-4 py-2"
-            style="background-color: var(--color-bg-secondary); border-color: var(--color-border);"
-          >
-            {#if agentNames.length > 1}
-              <select
-                bind:value={selectedAgentName}
-                class="h-8 rounded-md border-none bg-transparent text-xs font-medium outline-none"
-                style="color: var(--color-text-secondary);"
-                aria-label="Select agent"
-              >
-                {#each agentNames as name}
-                  <option value={name}>{name}</option>
-                {/each}
-              </select>
-            {/if}
-            <Tooltip text="Dictate" position="top">
-              <DeepgramMicButton
-                onTranscript={(text) => {
-                  goalText = goalText ? goalText + ' ' + text : text;
-                  tick().then(autoResizeTextarea);
-                }}
-              />
-            </Tooltip>
-            <textarea
-              id="plan-fab"
-              name="goalText"
-              bind:value={goalText}
-              bind:this={planTextarea}
-              placeholder="Describe your plan goal..."
-              rows="1"
-              oninput={autoResizeTextarea}
-              onkeydown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  formAction = "createExecute";
-                  const form = (e.target as HTMLElement)?.closest("form");
-                  if (form && goalText.trim()) form.requestSubmit();
-                }
-              }}
-              disabled={isSubmitting}
-              class="flex-1 resize-none border-none bg-transparent text-sm outline-none"
-              style="color: var(--color-text); max-height: 200px; overflow-y: auto;"
-            ></textarea>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
             {#if isSubmitting}
-              <Tooltip text="Stop" position="top">
-                <button
-                  type="button"
-                  onclick={() => {
-                    if (submitAbort) {
-                      submitAbort.abort();
-                      submitAbort = null;
-                    }
+              <div class="plans-wb-submitting-bar">
+                <div class="plans-wb-spinner" style="border-color: rgba(99,102,241,0.3); border-top-color: #6366f1;"></div>
+                <span>Submitting…</span>
+              </div>
+            {/if}
+
+            {#if isClarificationMode}
+              <form
+                method="POST"
+                action="?/resumeClarification"
+                use:enhance={() => {
+                  isSubmitting = true;
+                  return async ({ update }) => {
                     isSubmitting = false;
-                  }}
-                  class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all hover:scale-105 active:scale-95"
-                  style="background-color: #dc2626; color: #ffffff;"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-                    <rect x="6" y="6" width="12" height="12" rx="2" />
-                  </svg>
-                </button>
-              </Tooltip>
+                    await update({ reset: false });
+                  };
+                }}
+              >
+                <input type="hidden" name="dagId" value={clarificationDagId ?? ""} />
+                <div class="plans-wb-input-wrapper">
+                  <textarea
+                    name="userResponse"
+                    rows="4"
+                    bind:value={clarificationResponse}
+                    placeholder="Type your clarification..."
+                    class="plans-wb-textarea"
+                    disabled={isSubmitting}
+                  ></textarea>
+                  <button
+                    type="submit"
+                    class="plans-wb-send-btn"
+                    disabled={isSubmitting || !clarificationResponse.trim() || isClarifying}
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="m5 12 7-7 7 7" /><path d="M12 19V5" />
+                    </svg>
+                  </button>
+                </div>
+              </form>
             {:else}
-              <Tooltip text="Create & Execute" position="top">
-                <button
-                  type="submit"
-                  disabled={!goalText.trim()}
-                  onclick={() => {
-                    formAction = "createExecute";
-                  }}
-                  class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all hover:scale-105 active:scale-95 disabled:opacity-50"
-                  style="background-color: var(--color-primary); color: #ffffff;"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 19V5" />
-                    <path d="M5 12l7-7 7 7" />
-                  </svg>
-                </button>
-              </Tooltip>
+              <form
+                method="POST"
+                action="?/{formAction}"
+                use:enhance={({ cancel }) => {
+                  const controller = new AbortController();
+                  submitAbort = controller;
+                  isSubmitting = true;
+                  return async ({ update }) => {
+                    submitAbort = null;
+                    isSubmitting = false;
+                    await update({ reset: false });
+                  };
+                }}
+              >
+                <input type="hidden" name="agentName" value={selectedAgentName} />
+                <div class="plans-wb-input-wrapper">
+                  <textarea
+                    id="plan-fab"
+                    name="goalText"
+                    bind:value={goalText}
+                    bind:this={planTextarea}
+                    placeholder="Describe your plan goal..."
+                    rows="4"
+                    oninput={autoResizeTextarea}
+                    onkeydown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        formAction = "createExecute";
+                        const form = (e.target as HTMLElement)?.closest("form");
+                        if (form && goalText.trim()) form.requestSubmit();
+                      }
+                    }}
+                    disabled={isSubmitting}
+                    class="plans-wb-textarea"
+                  ></textarea>
+                  <div class="flex items-center gap-0.5">
+                    {#if agentNames.length > 1}
+                      <select
+                        bind:value={selectedAgentName}
+                        class="font-mono"
+                        style="background: transparent; border: none; color: var(--color-text-secondary); font-size: 0.7rem; outline: none; cursor: pointer; max-width: 100px;"
+                      >
+                        {#each agentNames as agentName}
+                          <option value={agentName}>{agentName}</option>
+                        {/each}
+                      </select>
+                    {/if}
+                    <Tooltip text="Dictate" position="top">
+                      <DeepgramMicButton
+                        onTranscript={(text) => {
+                          goalText = goalText ? goalText + ' ' + text : text;
+                          tick().then(autoResizeTextarea);
+                        }}
+                      />
+                    </Tooltip>
+                    {#if isSubmitting}
+                      <Tooltip text="Stop" position="top">
+                        <button
+                          type="button"
+                          class="plans-wb-send-btn"
+                          style="background: #dc2626;"
+                          onclick={() => {
+                            if (submitAbort) { submitAbort.abort(); submitAbort = null; }
+                            isSubmitting = false;
+                          }}
+                        >
+                          <div class="plans-wb-spinner"></div>
+                        </button>
+                      </Tooltip>
+                    {:else}
+                      <button
+                        type="submit"
+                        class="plans-wb-send-btn"
+                        disabled={!goalText.trim()}
+                        onclick={() => { formAction = "createExecute"; }}
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="m5 12 7-7 7 7" /><path d="M12 19V5" />
+                        </svg>
+                      </button>
+                    {/if}
+                  </div>
+                </div>
+              </form>
             {/if}
           </div>
-          <p class="mt-2 text-center text-xs" style="color: var(--color-text-secondary);">
-            Press Enter to create & execute · Shift+Enter for new line · Mic for voice
-          </p>
-        {/if}
-      </form>
+        </div>
+      </div>
     </div>
-  </Modal>
+  {/if}
   <Modal bind:open={showEditModal} size="lg">
     {#snippet header()}
       <div>
@@ -1573,3 +1322,160 @@
     </button>
   </div>
 {/if}
+
+<style>
+  .plans-wb-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: var(--color-bg);
+  }
+
+  .plans-wb-root {
+    min-height: 100vh;
+    background: var(--color-bg);
+    color: var(--color-text);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .plans-wb-timeline {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px 24px 180px;
+    max-width: 800px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  .plans-wb-clarification-card {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 16px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+  }
+  :global(.dark) .plans-wb-clarification-card {
+    background: #422006;
+    border-color: #854d0e;
+  }
+
+  .plans-wb-composer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 70;
+    background: color-mix(in srgb, var(--color-bg) 92%, transparent);
+    backdrop-filter: blur(16px) saturate(180%);
+    border-top: 1px solid var(--color-border);
+    padding: 16px 24px 20px;
+  }
+
+  .plans-wb-composer-inner {
+    max-width: 800px;
+    margin: 0 auto;
+  }
+
+  .plans-wb-input-wrapper {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    background: var(--color-bg-secondary);
+    border: 1.5px solid var(--color-border);
+    border-radius: 16px;
+    padding: 8px 12px;
+    transition:
+      border-color 0.2s,
+      box-shadow 0.2s;
+  }
+  .plans-wb-input-wrapper:focus-within {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 12%, transparent);
+  }
+
+  .plans-wb-textarea {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--color-text);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    resize: none;
+    padding: 4px 0;
+    min-height: 24px;
+    max-height: 240px;
+  }
+  .plans-wb-textarea::placeholder {
+    color: var(--color-text-secondary);
+  }
+
+  .plans-wb-send-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: var(--color-primary);
+    color: #fff;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+  .plans-wb-send-btn:hover {
+    transform: scale(1.05);
+  }
+  .plans-wb-send-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .plans-wb-icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: var(--color-text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .plans-wb-icon-btn:hover {
+    background: var(--color-bg-secondary);
+    color: var(--color-text);
+  }
+
+  .plans-wb-submitting-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    color: var(--color-text-secondary);
+    animation: plans-wb-pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes plans-wb-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  @keyframes plans-wb-spin {
+    to { transform: rotate(360deg); }
+  }
+  .plans-wb-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid color-mix(in srgb, var(--color-text) 30%, transparent);
+    border-top-color: var(--color-text);
+    border-radius: 50%;
+    animation: plans-wb-spin 0.6s linear infinite;
+  }
+</style>
