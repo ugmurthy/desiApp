@@ -5,8 +5,8 @@
     "": {
       "name": "desiapp",
       "dependencies": {
+        "@ugm/desiclient": "^1.0.11",
         "cronstrue": "^3.13.0",
-        "desiClient": "file:../desiBackend/desiClient",
         "gray-matter": "^4.0.3",
         "isomorphic-dompurify": "3.0.0-rc.2",
         "katex": "^0.16.28",
@@ -325,6 +325,8 @@
 
     "@types/unist": ["@types/unist@3.0.3", "", {}, "sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q=="],
 
+    "@ugm/desiclient": ["@ugm/desiclient@1.0.11", "", { "dependencies": { "axios": "^1.6.0", "zod": "^3.22.0" } }, "sha512-NLYQbKsM+V8+zofgjLPxClhWdj9EFFx0+jqqtdCjYkdkxKIjAzLwbIG+ycUZs6f6YhpGQZIm1+61oWTOYpbr8g=="],
+
     "@ungap/structured-clone": ["@ungap/structured-clone@1.3.0", "", {}, "sha512-WmoN8qaIAo7WTYWbAZuG8PYEhn5fkz7dZrqTBZ7dtt//lL2Gwms1IcnQ5yHqjDfX8Ft5j4YzDM23f87zBfDe9g=="],
 
     "acorn": ["acorn@8.15.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-NZyJarBfL7nWwIq+FDL6Zp/yHEhePMNnnJ0y3qfieCrmNvYct8uvtiV41UvlSe6apAfk0fY1FbWx+NwfmpvtTg=="],
@@ -466,8 +468,6 @@
     "delayed-stream": ["delayed-stream@1.0.0", "", {}, "sha512-ZySD7Nf91aLB0RxL4KGrKHBXl7Eds1DAmEdcoVawXnLD7SDhpNgtuII2aAkg7a7QS41jxPSZ17p4VdGnMHk3MQ=="],
 
     "dequal": ["dequal@2.0.3", "", {}, "sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA=="],
-
-    "desiClient": ["desiClient@file:../desiBackend/desiClient", { "dependencies": { "axios": "^1.6.0", "zod": "^3.22.0" }, "devDependencies": { "typescript": "^5.3.0" } }],
 
     "detect-libc": ["detect-libc@2.1.2", "", {}, "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="],
 
